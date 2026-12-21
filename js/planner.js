@@ -28,7 +28,7 @@ const PREDICTABLE = new Set(['tube', 'dlr', 'overground', 'elizabeth-line', 'tra
 export async function planLastJourney({ origin, dest, prefs, now = Date.now(), api = tfl, onProgress = () => {} }) {
   const sn = serviceNight(now);
   const pace = PACE[prefs.pace] || PACE.normal;
-  const maxWalkMin = Math.ceil(prefs.maxWalkM / pace.mPerMin);
+  const { maxWalkMin, searchM } = walkLimits(prefs);
   const jOpts = { walkingSpeed: pace.tfl, stepFree: prefs.stepFree, maxWalkingMinutes: maxWalkMin };
   const from = `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
   const collected = new Map();
@@ -125,7 +125,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   async function compareStations() {
     const latestDep = latestBy(collected, 'firstDep').firstDep;
     const used = new Set([...collected.values()].map((j) => normName(j.departureStation.name)));
-    const near = (await api.nearbyStations(origin.lat, origin.lon, prefs.maxWalkM))
+    const near = (await api.nearbyStations(origin.lat, origin.lon, searchM))
       .filter((s) => !used.has(normName(s.name)))
       .sort((a, b) => a.straightLineM - b.straightLineM)
       .slice(0, CONFIG.maxAltStations);
@@ -136,7 +136,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
         walk = { durationMin: Math.ceil((s.straightLineM * 1.35) / pace.mPerMin), distanceM: Math.round(s.straightLineM * 1.35), steps: [], approximate: true };
         notes.push(`Walking route to ${s.name} unavailable; using an approximate estimate.`);
       }
-      if (walk.distanceM > prefs.maxWalkM * 1.1) return;
+      if (walk.durationMin > maxWalkMin * 1.1) return;
       let T = Math.max(now + walk.durationMin * MIN, latestDep - 45 * MIN);
       for (let i = 0; i < 3; i++) {
         const r = await safeProbe(s.icsId, T, walk);
@@ -163,7 +163,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
 async function rankWithStatus(list, { prefs, now, api, notes }) {
   const withD = list.map((j) => ({ ...j, deadline: deadlineFor(j, prefs) }))
     .filter((j) => j.deadline.latestPhysical > now)
-    .filter((j) => j.accessWalkM <= prefs.maxWalkM * 1.1 || j.origin === 'location');
+    .filter((j) => j.origin === 'location' || j.accessWalkMin - (j.stationAccessMin || 0) <= walkLimits(prefs).maxWalkMin * 1.1);
   withD.sort(compareJourneys);
   const top = withD.slice(0, 8);
   const lineIds = [...new Set(top.flatMap((j) => j.lines).filter((id) => id && !/^N?\d/.test(id)))];
@@ -207,7 +207,7 @@ async function confirmLive(j, { now, api }) {
 export async function planAtTime({ origin, dest, prefs, at, now = Date.now(), api = tfl, onProgress = () => {} }) {
   const sn = serviceNight(at);
   const pace = PACE[prefs.pace] || PACE.normal;
-  const jOpts = { walkingSpeed: pace.tfl, stepFree: prefs.stepFree, maxWalkingMinutes: Math.ceil(prefs.maxWalkM / pace.mPerMin) };
+  const jOpts = { walkingSpeed: pace.tfl, stepFree: prefs.stepFree, maxWalkingMinutes: walkLimits(prefs).maxWalkMin };
   const from = `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
   const notes = [];
   const slack = prefs.bufferMin + (prefs.eventMode ? prefs.eventAllowanceMin : 0);
@@ -286,6 +286,13 @@ export async function planNightOptions({ origin, dest, prefs, now = Date.now(), 
 }
 
 // ---------- pure helpers (exported for tests) ----------
+
+/** Walking limit in minutes (the setting), and the matching search radius in metres at the user's pace. */
+export function walkLimits(prefs) {
+  const pace = PACE[prefs.pace] || PACE.normal;
+  const maxWalkMin = prefs.maxWalkMin ?? Math.ceil((prefs.maxWalkM ?? 1600) / pace.mPerMin);
+  return { maxWalkMin, searchM: Math.round(maxWalkMin * pace.mPerMin) };
+}
 
 export function compareJourneys(a, b) {
   const d = b.deadline.leave - a.deadline.leave;

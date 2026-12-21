@@ -467,7 +467,7 @@ async function showMissed(r, prev, tooLate = null) {
   const xmas = r.serviceNight.serviceDate.endsWith('-12-25');
   $('#otherSub').textContent = xmas
     ? 'TfL does not run Underground, Overground, Elizabeth line, DLR, tram or most rail services on Christmas Day. Check for limited bus services below.'
-    : `No rail journey to ${cleanName(S.dest.name)} can still be completed tonight from here with your settings (${P.effectivePrefs(S.dest).bufferMin} min buffer, up to ${metres(P.prefs().maxWalkM)} walking).`;
+    : `No rail journey to ${cleanName(S.dest.name)} can still be completed tonight from here with your settings (${P.effectivePrefs(S.dest).bufferMin} min buffer, up to ${P.prefs().maxWalkMin} min walk to a station).`;
   $('#otherList').innerHTML = '<p class="hero-sub">Looking for night buses and mixed routes…</p>';
   $('#otherExtra').innerHTML = '<div id="firstTrain"></div>' + taxiHtml();
   planFirstTrain({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api })
@@ -606,7 +606,8 @@ function openSettings() {
       <input class="text-in" style="margin-top:8px" id="bufCustom" type="number" min="0" max="90" inputmode="numeric" placeholder="Custom (minutes)" value="${customBuf ? pr.bufferMin : ''}">
       <small>Time to spare at the station. LastCall never shrinks it to make a later train look possible.</small></div>
     <div class="set"><span>Walking pace</span>${seg('pace', Object.entries(PACE).map(([k, v]) => [k, v.label]), pr.pace)}</div>
-    <div class="set"><span>Maximum walk to a station</span>${seg('maxWalkM', [[800, '800 m'], [1200, '1.2 km'], [1600, '1.6 km'], [2400, '2.4 km']], pr.maxWalkM)}</div>
+    <div class="set"><span>Maximum walk to a station</span>${seg('maxWalkMin', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min'], [30, '30 min']], pr.maxWalkMin)}
+      <small>At your walking pace. LastCall uses real walking routes, so this is time on foot, not distance as the crow flies.</small></div>
     <div class="set"><span>Maximum changes</span>${seg('maxChanges', [[0, 'Direct'], [1, '1'], [2, '2'], [3, '3+']], pr.maxChanges)}</div>
     <div class="set toggle"><span>Step-free journeys only</span><input type="checkbox" data-bool="stepFree" ${pr.stepFree ? 'checked' : ''}></div>
     <div class="set"><div class="toggle"><span>Event mode</span><input type="checkbox" data-bool="eventMode" ${pr.eventMode ? 'checked' : ''}></div>

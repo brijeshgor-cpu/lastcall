@@ -7,7 +7,7 @@ const [ll = '51.5129,-0.1243', dest = '1000102', at, date] = process.argv.slice(
 const [lat, lon] = ll.split(',').map(Number);
 let now = Date.now();
 if (at) { const p = date ? (([y, m, d]) => ({ y, m, d }))(date.split('-').map(Number)) : londonParts(now); const [h, m] = at.split(':').map(Number); now = londonToEpoch(p.y, p.m, p.d, h, m); }
-const prefs = { bufferMin: 10, pace: 'normal', maxWalkM: 1600, maxChanges: 3, stepFree: false, eventMode: false, eventAllowanceMin: 15 };
+const prefs = { bufferMin: 10, pace: 'normal', maxWalkMin: 20, maxChanges: 3, stepFree: false, eventMode: false, eventAllowanceMin: 15 };
 const t0 = Date.now();
 const r = await planLastJourney({ origin: { lat, lon }, dest: { icsId: dest }, prefs, now, api: tfl });
 console.log(`kind=${r.kind} calls=${r.calls} ${((Date.now() - t0) / 1000).toFixed(1)}s serviceNight=${r.serviceNight.serviceDate}`);

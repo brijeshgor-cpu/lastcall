@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5 — 2026-12-21
+
+### Changed
+- **Maximum walk to a station** is now set in minutes (5, 10, 15, 20 or 30; default 20) instead of distance. Each candidate station's routed walking time is checked against your limit. How far LastCall looks for stations follows your walking pace. Saved distance settings convert to the nearest option, e.g. 1.6 km becomes 20 min and 1.2 km becomes 15 min.
+
 ## v1.4 — 2026-12-21
 
 ### Changed

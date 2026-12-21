@@ -4,12 +4,12 @@ import assert from 'node:assert/strict';
 import { londonToEpoch, parseTfl, serviceNight, fmtTime, londonOffset, toTflLocal, fmtCountdown, fmtLeft } from '../js/time.js';
 import { normaliseJourney } from '../js/journey-model.js';
 import { deadlineFor, statusAt } from '../js/deadline.js';
-import { planLastJourney, planAtTime, planNightOptions, compareJourneys, pickAlternatives } from '../js/planner.js';
+import { walkLimits, planLastJourney, planAtTime, planNightOptions, compareJourneys, pickAlternatives } from '../js/planner.js';
 import { mockApi, makeMockNetwork } from '../js/mock.js';
 import { explainChange } from '../js/monitor.js';
 
 const MIN = 60_000;
-const prefs = { bufferMin: 10, pace: 'normal', maxWalkM: 1600, maxChanges: 3, stepFree: false, eventMode: false, eventAllowanceMin: 15 };
+const prefs = { bufferMin: 10, pace: 'normal', maxWalkMin: 20, maxChanges: 3, stepFree: false, eventMode: false, eventAllowanceMin: 15 };
 const origin = { lat: 51.5129, lon: -0.1243 };
 const dest = { icsId: '1000101', name: 'Harrow-on-the-Hill' };
 const at = (y, m, d, h, mi) => londonToEpoch(y, m, d, h, mi);
@@ -100,6 +100,12 @@ test('status thresholds and passed-deadline handling', () => {
   assert.equal(statusAt(100 * MIN + 10_000, d).id, 'now');
   const r = statusAt(104 * MIN, d); assert.equal(r.id, 'atRisk'); assert.equal(r.physicalMarginMs, 6 * MIN);
   assert.equal(statusAt(111 * MIN, d).id, 'gone');
+});
+
+test('walking limit is set in minutes; search radius follows pace', () => {
+  assert.deepEqual(walkLimits({ maxWalkMin: 10, pace: 'normal' }), { maxWalkMin: 10, searchM: 800 });
+  assert.deepEqual(walkLimits({ maxWalkMin: 10, pace: 'relaxed' }), { maxWalkMin: 10, searchM: 650 });
+  assert.equal(walkLimits({ maxWalkM: 1600, pace: 'normal' }).maxWalkMin, 20); // older saved setting
 });
 
 // ---------- chosen leave time (MOCK network) ----------

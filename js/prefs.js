@@ -1,7 +1,7 @@
 // User preferences and saved destinations (localStorage only; nothing leaves the device).
 const KEY = 'lc.prefs.v1';
 export const DEFAULTS = {
-  bufferMin: 10, pace: 'normal', maxWalkM: 1600, maxChanges: 3, stepFree: false,
+  bufferMin: 10, pace: 'normal', maxWalkMin: 20, maxChanges: 3, stepFree: false,
   eventMode: false, eventAllowanceMin: 15, includeNightBus: true, theme: 'auto',
   reminders: [15, 5, 0], notifications: true, pushEnabled: false,
   pushAuto: true,   // turn background alerts on at the first Find tap; false once the user turns them off
@@ -15,6 +15,12 @@ function load() {
     const stored = JSON.parse(localStorage.getItem(KEY) || '{}');
     // v1.4: in-app alerts became the default. Installs from before then saved the old default (off).
     if (!('pushAuto' in stored)) stored.notifications = true;
+    // v1.5: walking limit moved from metres to minutes (at a normal 80 m/min pace), snapped to the options.
+    if (stored.maxWalkM != null && stored.maxWalkMin == null) {
+      const m = stored.maxWalkM / 80;
+      stored.maxWalkMin = [5, 10, 15, 20, 30].reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+      delete stored.maxWalkM;
+    }
     return { ...DEFAULTS, ...stored };
   } catch { return { ...DEFAULTS }; }
 }
