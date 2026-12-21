@@ -5,3 +5,4 @@ node_modules/
 www/
 ios/App/App/public/
 ios/App/build/
+ios/App/CapApp-SPM/symlinks/
