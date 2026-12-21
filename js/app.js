@@ -81,7 +81,7 @@ async function init() {
 function bindHome() {
   $('#btnSettings').onclick = openSettings;
   $('#btnLocation').onclick = openLocationSheet;
-  $('#btnFind').onclick = () => { autoEnablePush(); findLastTrain(); };
+  $('#btnFind').onclick = () => findLastTrain();
   $('#btnAllLines').onclick = openStatusSheet;
   $('#btnWhen').onclick = openWhenSheet;
   $('#chipsLabel').onclick = () => openPlacesSheet();
@@ -223,25 +223,30 @@ function savedReminder() { try { return JSON.parse(localStorage.getItem('lc.remi
 function rememberReminder(j) {
   try { localStorage.setItem('lc.reminder', JSON.stringify({ leave: j.deadline.leave, until: j.deadline.latestPhysical || j.deadline.leave, key: j.key, dest: S.dest, background: !!P.prefs().pushEnabled })); } catch { /* ignore */ }
 }
+/** Reminders are on for the plan on screen (you tapped Remind me for this destination). */
+function remindersOn() {
+  const r = savedReminder();
+  return !!(r && S.dest && r.dest?.icsId === S.dest.icsId && r.until > now());
+}
 function clearReminders() { try { localStorage.removeItem('lc.reminder'); } catch { /* ignore */ } push.clearSchedule().catch(() => {}); }
 /** Home screen line while reminders for a journey are still to come: view it again or cancel. */
 function renderPlanNote() {
   const n = $('#homeNote'); const r = savedReminder();
-  const on = r && r.until > now() && P.prefs().reminders.length && (P.prefs().notifications || P.prefs().pushEnabled);
+  const on = r && r.until > now() && P.prefs().reminders.length;
   if (!on) { if (n.querySelector('.plan-note')) n.innerHTML = ''; if (r && r.until <= now()) localStorage.removeItem('lc.reminder'); return; }
   if (n.querySelector('.offer')) return; // the one-time Home offer goes first
   n.innerHTML = `<div class="plan-note"><span>Reminders on: leave by <b>${fmtTime(r.leave)}</b> for ${esc(cleanName(r.dest?.name || 'home'))}.</span><span class="pn-b"><button class="link" type="button" id="pnCancel">Cancel</button><button class="link" type="button" id="pnView">View</button></span></div>`;
   n.querySelector('#pnCancel').onclick = () => { clearReminders(); S.journey = null; n.innerHTML = ''; banner('Reminders cancelled.', '', 2500); };
   n.querySelector('#pnView').onclick = () => {
     if (S.journey && S.journey.key === r.key && S.result) showJourney(S.journey);
-    else if (r.dest) { setDest(r.dest); findLastTrain(); }
+    else if (r.dest) { setDest(r.dest); findLastTrain({ keepReminders: true }); }
   };
 }
 // In-app reminders keep firing while you're back on the home screen.
 setInterval(() => {
   const j = S.journey; if (S.view !== 'home' || !j || S.cached) return;
   const pr = P.prefs();
-  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, !!savedReminder(), !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
   if (!document.hidden) renderPlanNote();
 }, 15_000);
@@ -471,11 +476,12 @@ window.addEventListener('online', retrySaved);
 setInterval(() => { if (!document.hidden) retrySaved(); }, 60_000);
 
 // ---------- planning ----------
-async function findLastTrain() {
+async function findLastTrain({ keepReminders = false } = {}) {
   if (!S.dest) { $('#homeNote').textContent = 'Choose a destination station first.'; return; }
   try { await ensureOrigin(); }
   catch (e) { $('#homeNote').textContent = e.message; openLocationSheet(); return; }
-  P.addRecent(S.dest); S.chosenKey = null;
+  P.addRecent(S.dest); S.chosenKey = null; S.nextTrain = false; S.lastPlan = null;
+  if (!keepReminders) clearReminders(); // a new plan starts with no reminders until you tap Remind me
   if (S.leaveAt) { S.leaveAt.at = nextOccurrence(S.leaveAt.h, S.leaveAt.mi, now()); renderWhen(); }
   await plan({ initial: true });
 }
@@ -497,7 +503,7 @@ async function plan({ initial = false, reason = null } = {}) {
     S.result = result; S.cached = false; S.statusAt = Date.now();
     if (result.kind === 'last' || result.kind === 'at') {
       const j = pickPrimary();
-      if (!MOCK) P.cacheResult({ dest: S.dest, leaveAt: S.leaveAt, origin: S.origin && { lat: S.origin.lat, lon: S.origin.lon, label: S.origin.label }, result: { ...result, candidates: result.candidates.slice(0, 6) } });
+      if (!MOCK && !S.nextTrain) P.cacheResult({ dest: S.dest, leaveAt: S.leaveAt, origin: S.origin && { lat: S.origin.lat, lon: S.origin.lon, label: S.origin.label }, result: { ...result, candidates: result.candidates.slice(0, 6) } });
       let msg = !initial && prev ? explainChange(prev, j, reason, result.candidates) : null;
       if (tooLate) msg = `No train gets you home if you leave at ${fmtTime(tooLate.at)}${tooLate.blocked ? ' (lines on the route are closed or suspended)' : ''}. Here's your last train instead: leave by ${fmtTime(j.deadline.leave)}.`;
       showJourney(j, msg);
@@ -522,7 +528,8 @@ function homeTargets(dest) {
 async function planOne(dest, initial) {
   const args = { origin: S.origin, dest, prefs: P.effectivePrefs(dest), now: now(), api, onProgress: (t) => initial && loading(t) };
   let result; let tooLate = null;
-  if (S.leaveAt) {
+  if (S.nextTrain) result = await planAtTime({ ...args, at: now() }); // "I'm leaving now", well before the last train
+  else if (S.leaveAt) {
     result = await planAtTime({ ...args, at: Math.max(S.leaveAt.at, now()) });
     if (result.kind === 'tooLate') { tooLate = result; result = await planLastJourney(args); }
   } else result = await planLastJourney(args);
@@ -584,12 +591,12 @@ function bindJourney() {
     if (sheet.open) { sheet.close(); history.pushState({ lc: S.view }, ''); return; } // back closes the sheet first
     if (S.view !== 'home') navBack();
   });
-  $('#btnGo').onclick = startGo;
+  $('#btnGo').onclick = leaveNow;
   $('#awake').onclick = () => { S.wantAwake = !S.wake; keepAwake(S.wantAwake); };
   $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
   $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
   $('#btnAlts').onclick = openAlternatives;
-  $('#btnRemind').onclick = openReminders;
+  $('#btnRemind').onclick = () => (remindersOn() ? openReminders() : remindMe());
   $('#btnShare').onclick = async () => {
     const r = await share(shareText(S.journey, cleanName(S.dest.name)));
     if (r === 'copied') banner('Plan copied to clipboard.', '', 2500); else if (r === 'failed') banner('Sharing is not available in this browser.');
@@ -601,7 +608,8 @@ function showJourney(j, changeMsg) {
   // Chosen-time plans count down to the chosen time; buffer changes still move the latest safe leave.
   S.journey = { ...j, deadline: j.deadline?.latestLeave != null ? atDeadline(d, j.deadline.leave) : d };
   showView(S.going ? 'go' : 'journey');
-  syncPush(); if (!S.cached) rememberReminder(S.journey);
+  if (remindersOn() && !S.cached) { rememberReminder(S.journey); syncPush(); }
+  renderRemind();
   if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
   $('#strip').innerHTML = stripHtml(S.journey);
   $('#summary').innerHTML = factsHtml(S.journey);
@@ -643,6 +651,11 @@ function tick(t) {
     $('#leaveBy').textContent = 'Searching for alternatives…';
     frac = 0;
     if (now() - S.lastReplan > 60_000 && !S.cached) plan({ reason: 'You can no longer reach your planned train in time.' });
+  } else if (st.left > HOUR_MS) {
+    // More than an hour away: the time you need to leave matters more than a long countdown.
+    $('#heroLabel').textContent = atMode ? 'Leave at' : 'Leave by';
+    $('#count').dataset.len = ''; $('#count').textContent = fmtTime(j.deadline.leave);
+    $('#leaveBy').textContent = `in ${fmtLeft(st.left).text}`;
   } else {
     $('#heroLabel').textContent = st.left > 0 ? 'Leave in' : 'Leave';
     if (st.left > 0) $('#count').innerHTML = big(st.left); else $('#count').textContent = 'Now';
@@ -662,26 +675,17 @@ function tick(t) {
       : st.left > 0 ? `Leave in ${spoken(st.left)}, ${atMode ? 'at' : 'by'} ${fmtTime(j.deadline.leave)}.` : `Leave now, ${atMode ? 'at' : 'by'} ${fmtTime(j.deadline.leave)}.`;
   if ($('#ringSay').textContent !== said) $('#ringSay').textContent = said;
   updateLeaveNow(st, j);
+  renderRemind(st);
   const pr = P.prefs();
-  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, remindersOn(), !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
 }
 
 // ---------- background alerts ----------
-// Background alerts are on by default. Browsers only show the permission prompt from a tap, so the
-// first tap on Find asks; a refusal or turning them off in Reminders stops it asking again.
-function autoEnablePush() {
-  const pr = P.prefs(); const sup = push.pushSupport();
-  if (MOCK || !pr.pushAuto || pr.pushEnabled || !sup.available || sup.needsInstall || sup.permission === 'denied') return;
-  push.enablePush()
-    .then(() => { P.setPref('pushEnabled', true); syncPush(); })
-    .catch(() => { if (push.pushSupport().permission === 'denied') P.setPref('pushAuto', false); });
-}
-
 function syncPush() {
   const j = S.journey; const pr = P.prefs();
-  if (!pr.pushEnabled || !j || S.cached || MOCK) return;
+  if (!pr.pushEnabled || !j || S.cached || MOCK || !remindersOn()) return;
   push.syncSchedule({
     leave: j.deadline.leave, reminders: pr.reminders, station: cleanName(j.departureStation.name),
     destination: cleanName(S.dest.name), lines: j.lines.filter((id) => !/^N?\d/.test(id)),
@@ -690,7 +694,14 @@ function syncPush() {
 }
 
 function navBack() {
-  if (S.view === 'go') { endGo(); showView('journey'); return; }
+  if (S.view === 'go') {
+    endGo();
+    if (S.nextTrain && S.lastPlan) { // back from "next train" mode: show the last-train plan again
+      const lp = S.lastPlan; S.nextTrain = false; S.lastPlan = null;
+      S.result = lp.result; S.chosenKey = lp.chosenKey; showJourney(lp.journey); return;
+    }
+    showView('journey'); return;
+  }
   // Reminders stay scheduled until you plan a new journey (or cancel them from the home screen).
   endGo(); stopActive(); showView('home');
 }
@@ -698,7 +709,7 @@ function navBack() {
 // ---------- on the way ----------
 const PREDICTABLE = new Set(['tube', 'dlr', 'overground', 'elizabeth-line', 'tram']);
 function startGo() {
-  S.going = true; S.goLive = null; S.goStart = now(); $('#goChange').hidden = true;
+  S.going = true; S.goLive = null; S.goStart = now(); $('#goChange').hidden = true; renderGoLast();
   showView('go');
   const st = S.journey.departureStation; const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
   const dest = Number.isFinite(st.lat) ? `${st.lat},${st.lon}` : encodeURIComponent(`${cleanName(st.name)} station, London`);
@@ -709,6 +720,64 @@ function startGo() {
   S.stopGo = () => { clearInterval(liveTimer); stopTick(); };
   if (S.wantAwake) keepAwake(true);
 }
+// ---------- Remind me / I'm leaving now ----------
+const HOUR_MS = 60 * 60_000;
+const NEXT_TRAIN_MS = 10 * 60_000; // leaving more than this before your leave-by time: take the next train
+const REMIND_MIN_MS = 5 * 60_000; // too close to the leave time for reminders to help
+function renderRemind(st) {
+  const j = S.journey; if (!j) return;
+  const on = remindersOn(); const b = $('#btnRemind');
+  const left = j.deadline.leave - now();
+  b.hidden = !on && (left < REMIND_MIN_MS || S.cached);
+  b.setAttribute('aria-pressed', String(on));
+  const tx = on ? '<span class="lg">Reminders on</span><span class="sm">On</span>' : 'Remind me';
+  if ($('#remindTx').innerHTML !== tx) $('#remindTx').innerHTML = tx;
+  b.setAttribute('aria-label', on ? 'Reminders on. Change or turn off reminders.' : `Remind me before ${fmtTime(j.deadline.leave)}`);
+}
+async function remindMe() {
+  const j = S.journey; if (!j) return;
+  let pr = P.prefs();
+  if (!pr.reminders.length) P.setPref('reminders', [15, 5, 0]);
+  rememberReminder(j); renderRemind();
+  // Background alerts if this device can have them; otherwise system notifications while open.
+  const sup = push.pushSupport();
+  if (!MOCK && !pr.pushEnabled && pr.pushAuto !== false && sup.available && !sup.needsInstall && sup.permission !== 'denied') {
+    try { await push.enablePush(); P.setPref('pushEnabled', true); } catch { if (push.pushSupport().permission === 'denied') P.setPref('pushAuto', false); }
+  } else if (!pr.pushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    await notify.requestPermission().catch(() => {});
+  }
+  if (!pr.notifications) P.setPref('notifications', true);
+  syncPush();
+  pr = P.prefs();
+  const times = [...pr.reminders].sort((a, b) => b - a).map((m) => (m ? `${m}` : '')).filter(Boolean);
+  const when = `${times.length ? `${times.join(' and ')} min before, ` : ''}${pr.reminders.includes(0) ? `and at ${fmtTime(j.deadline.leave)}` : `leave by ${fmtTime(j.deadline.leave)}`}`;
+  const bg = pr.pushEnabled ? '' : push.pushSupport().needsInstall ? ' Add LastCall to your Home Screen to get them with the app closed.' : ' Keep LastCall open to get them.';
+  banner(`Reminders on: ${when}.${bg}`, '', 5000);
+}
+/** "I'm leaving now": close to your leave time, follow this plan; well before it, catch the next train. */
+async function leaveNow() {
+  const j = S.journey; if (!j) return;
+  clearReminders(); renderRemind();
+  if (j.deadline.leave - now() <= NEXT_TRAIN_MS || S.cached) { startGo(); return; }
+  const last = { result: S.result, journey: j, chosenKey: S.chosenKey };
+  loading('Finding the next train');
+  S.nextTrain = true;
+  try {
+    const o = await planOne(S.dest, false);
+    if (o.result.kind !== 'at' || !o.result.primary) throw new Error('none');
+    S.lastPlan = last; S.result = o.result; S.chosenKey = null;
+    showJourney(o.result.primary);
+  } catch {
+    S.nextTrain = false; banner('Couldn’t find an earlier train just now. Showing your planned train.', '', 4000);
+  } finally { loading(false); }
+  startGo();
+}
+function renderGoLast() {
+  const lp = S.nextTrain && S.lastPlan?.journey; const el = $('#goLast');
+  el.hidden = !lp;
+  if (lp) el.innerHTML = `Plans change? The last train home is still at <b>${fmtTime(lp.firstDep)}</b> (leave by ${fmtTime(lp.deadline.leave)}).`;
+}
+
 function endGo() { S.going = false; S.stopGo?.(); S.stopGo = null; keepAwake(false); }
 
 // ---------- keep the screen on in Go mode (Screen Wake Lock: iOS 16.4+, Android Chrome) ----------
@@ -734,7 +803,7 @@ const LEAVE_NOW_MS = 5 * MIN_MS;
 function updateLeaveNow(st, j) {
   const box = $('#leaveNow');
   const left = j.deadline.leave - now();
-  const phase = st.id === 'gone' || !['journey', 'go'].includes(S.view) ? null : st.id === 'atRisk' ? 'risk' : left <= LEAVE_NOW_MS ? 'warn' : null;
+  const phase = st.id === 'gone' || S.nextTrain || !['journey', 'go'].includes(S.view) ? null : st.id === 'atRisk' ? 'risk' : left <= LEAVE_NOW_MS ? 'warn' : null;
   const key = `${j.key}|${j.deadline.leave}|${phase}`;
   if (!phase || S.lnDismissed?.has(key)) { if (!box.hidden) hideLeaveNow(); return; }
   box.dataset.tone = phase;
@@ -757,7 +826,7 @@ function updateLeaveNow(st, j) {
 function dismissLeaveNow(go) {
   (S.lnDismissed ||= new Set()).add($('#leaveNow').dataset.key);
   hideLeaveNow();
-  if (go && !S.going) startGo();
+  if (go && !S.going) { clearReminders(); renderRemind(); startGo(); }
 }
 function hideLeaveNow() { $('#leaveNow').hidden = true; document.documentElement.classList.remove('ln-open'); }
 async function fetchLive() {
@@ -927,6 +996,7 @@ function openReminders() {
       <button class="secondary" id="pushTest" type="button" style="margin-top:10px;width:100%" ${pr.pushEnabled ? '' : 'hidden'}>Send a test alert</button>
       <small id="pushMsg">${S.pushError ? esc(S.pushError) : ''}</small>`;
   openSheet('Departure reminders', `
+    ${remindersOn() ? '<div class="set"><button class="secondary" id="remOff" type="button" style="width:100%">Turn off reminders for this journey</button></div>' : ''}
     <div class="set"><span>Remind me before my leave time</span>
       <div class="seg" id="remSeg">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${pr.reminders.includes(v)}">${l}</button>`).join('')}</div></div>
     <div class="set"><span>Background alerts</span>${bg}</div>
@@ -934,6 +1004,8 @@ function openReminders() {
       <small>These follow every change to your leave time while LastCall is on screen.</small></div>
     <div class="set"><a class="secondary btn-link" id="icsBtn" download="lastcall.ics">Add to calendar</a>
       <small>A calendar alarm works without notifications, but it will not move if your train changes.</small></div>`, (b) => {
+    const off = b.querySelector('#remOff');
+    if (off) off.onclick = () => { clearReminders(); renderRemind(); sheet.close(); banner('Reminders off.', '', 2500); };
     const setIcs = () => { b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, icsTitle(), P.prefs().reminders); };
     b.querySelectorAll('#remSeg button').forEach((btn) => { btn.onclick = () => {
       const v = +btn.dataset.v; const cur = P.prefs().reminders; const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];

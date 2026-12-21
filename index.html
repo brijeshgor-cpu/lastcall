@@ -93,9 +93,9 @@
       </details>
       <p class="meta" id="meta"></p>
       <div class="dock">
-        <button id="btnRemind" class="sq" type="button" aria-label="Reminders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>
         <button id="btnAlts" class="sq" type="button" aria-label="Alternative journeys"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg></button>
-        <button id="btnGo" class="primary" type="button">I'm leaving now</button>
+        <button id="btnRemind" class="secondary remind" type="button" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span id="remindTx">Remind me</span></button>
+        <button id="btnGo" class="primary" type="button" aria-label="I'm leaving now"><span class="lg">I'm leaving now</span><span class="sm" aria-hidden="true">Leaving now</span></button>
       </div>
     </main>
 
@@ -110,6 +110,7 @@
         <div class="go-bar-l"><span id="goFrom"></span><span id="goTo"></span></div>
       </section>
       <div id="goChange" class="change" role="alert" hidden></div>
+      <p id="goLast" class="go-last" hidden></p>
       <section class="card next" id="goNext"></section>
       <ol class="card checklist" id="goSteps"></ol>
       <details class="card more" id="goMore"><summary>More departures</summary><div id="goTrains"></div></details>

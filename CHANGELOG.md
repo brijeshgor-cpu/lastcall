@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.15.0
+- The journey screen has two clear choices: **Remind me** and **I'm leaving now**.
+- **Remind me** books the alerts (15, 5 and 0 min before leave-by) for this plan only. The button then shows "Reminders on"; tap it to change the times or turn them off. Planning a new journey starts with no reminders.
+- **I'm leaving now** cancels any reminders.
+  - More than 10 min before your leave-by time: it finds the next train from now and shows the countdown to that train, with a line saying the last train is still there if your plans change. Back returns to the last-train plan.
+  - Within 10 min: it follows the last-train plan, as before.
+- When the leave-by time is more than an hour away, the journey screen shows the time ("Leave by 23:45, in 2 h 14 min") instead of a long countdown.
+- Remind me is hidden when there are under 5 minutes to go.
+- On narrow phones the buttons read "On" and "Leaving now".
+
 ## v1.14.0
 - Reminders now stay scheduled when you go back to the home screen. They are only replaced when you plan a new journey, or cancelled when you tap Cancel.
 - The home screen shows "Reminders on: leave by HH:MM for Station" with View (reopen the plan) and Cancel. The note clears itself once the leave time has passed.
