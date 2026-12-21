@@ -390,7 +390,7 @@ details.st .reason { padding: 0 14px 14px 18px; font-size: 14px; line-height: 1.
 .status-meta { margin-top: 8px; }
 #btnFind { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: 5; box-shadow: 0 -10px 18px 6px var(--bg); }
 
-.brand .ver { font: 500 11.5px var(--font); color: var(--faint); margin-left: 2px; align-self: flex-end; padding-bottom: 3px; }
+.brand .ver { font: 500 12px var(--font); color: var(--muted); margin-left: 2px; align-self: flex-end; padding-bottom: 3px; }
 #chipsWrap { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #chipsWrap[hidden] { display: none; }
 #chipsWrap .mini-h { margin: 0 2px 0 4px; flex: none; }

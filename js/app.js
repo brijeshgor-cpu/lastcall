@@ -744,8 +744,10 @@ function registerSW() {
   const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloaded) return;
-    if (S.view === 'home' && !sheet.open) { reloaded = true; location.reload(); }
+    // At most one automatic reload a minute, so an update can never cause a reload loop.
+    const last = +sessionStorage.getItem('lc.reloadedAt') || 0;
+    if (S.view === 'home' && !sheet.open && Date.now() - last > 60_000) { reloaded = true; sessionStorage.setItem('lc.reloadedAt', String(Date.now())); location.reload(); }
     else banner('A new version of LastCall is ready. It will load next time you open the app.', '', 8000);
   });
-  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }

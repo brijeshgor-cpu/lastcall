@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.8.1 — 2026-12-21
+
+### Fixed — updates could mix old and new files
+- **Cause:** GitHub Pages' CDN can serve the previous copy of a file for about 10 minutes after a release. The v1.7 service worker downloaded updates through that cache and refreshed stored files in the background, so a phone could end up with a mix of old and new files. Seen on the update to v1.8: the version number vanished (new page, old script), and the Find button shook (repeated reloads between versions).
+- Updates now download every file with a version-specific address (`?v=1.8.1`) that bypasses the CDN and browser caches. The app checks that the files belong to the same release before switching, and otherwise keeps running the previous version until the next try.
+- The running app only ever reads its own release's stored files and never overwrites them in the background.
+- Automatic reloads after an update are limited to one a minute.
+- The version next to the LastCall name is slightly darker, so it's easier to read.
+
 ## v1.8 — 2026-12-21
 
 ### Home screen
