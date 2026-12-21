@@ -29,6 +29,13 @@ function load() {
     }
     // v1.11: Home can be several stations. Older installs had one saved "Home".
     if (!Array.isArray(stored.homes)) { const h = (stored.saved || []).find((x) => x.label === 'Home'); stored.homes = h ? [{ station: h.station, doorMin: 0 }] : []; }
+    // v1.13: named saved places (Work, Family…) left Settings. Keep them reachable as recent places.
+    const named = (stored.saved || []).filter((x) => x.label !== 'Home');
+    if (named.length) {
+      const rec = stored.recent || [];
+      stored.recent = [...rec, ...named.map((x) => x.station).filter((st) => !rec.some((r) => r.icsId === st.icsId))].slice(0, 8);
+      stored.saved = (stored.saved || []).filter((x) => x.label === 'Home');
+    }
     // v1.12: walk-to-door times were removed; plans compare arrival at the station.
     stored.homes = stored.homes.map((h) => ({ ...h, doorMin: 0 }));
     return { ...DEFAULTS, ...stored };

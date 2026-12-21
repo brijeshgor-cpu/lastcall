@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.13.0 — 2026-12-21
+
+### Removed
+- "Saved destinations" in Settings. Home is managed in Your places (tap "Places" on the home screen). Places you had saved as Work, Family and so on now appear with your recent places, so nothing is lost.
+
 ## v1.12.0 — 2026-12-21
 
 ### Changed

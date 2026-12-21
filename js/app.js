@@ -111,7 +111,6 @@ function renderChips() {
   const pr = P.prefs(); const seen = new Set(); const items = [];
   const home = P.homeStation();
   if (home) { seen.add(home.icsId); P.homes().forEach((h) => seen.add(h.station.icsId)); items.push({ s: home, label: 'Home', home: true }); }
-  for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label }); } }
   for (const r of pr.recent) { if (items.length >= 3) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name), recent: true }); } }
   const box = $('#chips'); items.splice(3);
   $('#chipsWrap').hidden = false;
@@ -949,9 +948,6 @@ function openSettings() {
       <small>Extra minutes for leaving a stadium, concert or theatre, crowds and station queues. This is your allowance, not a crowd prediction.</small></div>
     <div class="set toggle"><span>Suggest night buses when trains have finished</span><input type="checkbox" data-bool="includeNightBus" ${pr.includeNightBus ? 'checked' : ''}></div>
     <div class="set"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], pr.theme)}</div>
-    <div class="set"><span>Saved destinations</span>
-      ${pr.saved.map((s) => `<div class="toggle"><span>${esc(s.label)} · ${esc(cleanName(s.station.name))}${s.isDefault ? ' (default)' : ''}</span><span><button class="link" data-def="${esc(s.label)}" type="button">Default</button> <button class="link" data-del="${esc(s.label)}" type="button">Remove</button></span></div>`).join('') || '<small>None yet.</small>'}
-      ${S.dest ? `<div class="seg" style="margin-top:8px">${['Home', 'Work', 'Family', 'University', 'Favourite'].map((l) => `<button type="button" data-save="${l}">Save ${esc(cleanName(S.dest.name))} as ${l}</button>`).join('')}</div>` : '<small>Choose a destination to save it.</small>'}</div>
     <div class="set"><span>Coverage</span><small>London only: Underground, Overground, Elizabeth line, DLR, Trams and National Rail within the TfL network (zones 1–9). Powered by TfL Open Data. Buses are offered as alternatives. Times are timetable data unless marked Live. Connections are not guaranteed.</small></div>
     <div class="set"><small>LastCall v${APP_VERSION} · Powered by TfL Open Data</small></div>`, (b) => {
     b.querySelectorAll('[data-seg] button').forEach((btn) => { btn.onclick = () => {
@@ -961,9 +957,6 @@ function openSettings() {
     }; });
     b.querySelectorAll('[data-bool]').forEach((cb) => { cb.onchange = () => { P.setPref(cb.dataset.bool, cb.checked); prefsChanged(); }; });
     b.querySelector('#bufCustom').onchange = (e) => { const v = Math.max(0, Math.min(90, Math.round(+e.target.value))); if (Number.isFinite(v) && e.target.value !== '') { P.setPref('bufferMin', v); prefsChanged(); } };
-    b.querySelectorAll('[data-save]').forEach((btn) => { btn.onclick = () => { P.saveDestination(btn.dataset.save, S.dest, btn.dataset.save === 'Home' || !P.prefs().saved.length); openSettings(); }; });
-    b.querySelectorAll('[data-def]').forEach((btn) => { btn.onclick = () => { const s = P.prefs().saved.find((x) => x.label === btn.dataset.def); P.saveDestination(s.label, s.station, true); openSettings(); }; });
-    b.querySelectorAll('[data-del]').forEach((btn) => { btn.onclick = () => { P.removeDestination(btn.dataset.del); openSettings(); }; });
   });
 }
 
