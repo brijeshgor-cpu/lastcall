@@ -3,7 +3,7 @@ const KEY = 'lc.prefs.v1';
 export const DEFAULTS = {
   bufferMin: 10, pace: 'normal', maxWalkM: 1600, maxChanges: 3, stepFree: false,
   eventMode: false, eventAllowanceMin: 15, includeNightBus: true, theme: 'auto',
-  reminders: [15, 5, 0], notifications: false,
+  reminders: [15, 5, 0], notifications: false, pushEnabled: false,
   favLines: [],     // TfL line ids pinned to the home-screen status section
   saved: [],        // [{ label, station: {id, icsId, name, modes, zone}, bufferMin?, pace?, stepFree? , isDefault }]
   recent: [],       // last 5 stations

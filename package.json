@@ -1,2 +1,14 @@
-{ "name": "lastcall", "version": "1.0.0", "private": true, "type": "module",
-  "scripts": { "test": "TZ=America/New_York node --test tests/*.test.mjs", "serve": "python3 -m http.server 8080" } }
+{
+  "name": "lastcall",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "TZ=America/New_York node --test tests/*.test.mjs",
+    "serve": "python3 -m http.server 8080",
+    "test:worker": "node tests/worker/push-check.mjs"
+  },
+  "devDependencies": {
+    "http_ece": "1.2.0"
+  }
+}

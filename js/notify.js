@@ -17,7 +17,7 @@ export async function requestPermission() {
   return Notification.requestPermission();
 }
 
-export function checkReminders(now, leave, reminders, journeyKey, enabled) {
+export function checkReminders(now, leave, reminders, journeyKey, enabled, system = true) {
   if (!enabled) return null;
   for (const m of [...reminders].sort((a, b) => a - b)) {
     const at = leave - m * 60_000; const id = `${journeyKey}:${m}:${leave}`;
@@ -26,7 +26,7 @@ export function checkReminders(now, leave, reminders, journeyKey, enabled) {
       const body = m === 0 ? 'Leave now to catch your last train home.'
         : m >= 15 ? `Time to wrap up. You need to leave in ${m} minutes to catch your last train home.`
           : `Get ready. Leave in ${m} minutes (by ${fmtTime(leave)}).`;
-      show(body);
+      if (system) show(body); // with background alerts on, the server sends the notification
       return body;
     }
   }

@@ -39,7 +39,7 @@ re-runs immediately on `visibilitychange`.
 **D9 — Scheduled vs live.** Every transit leg shows "Scheduled" unless the first train is matched in TfL live
 arrivals (±3 min), then "Live" with the live platform.
 
-**D10 — Reminders are honest.** Web apps cannot fire scheduled notifications when closed (Notification Triggers
+**D10 — Reminders are honest.** (v1.1: superseded in part by D15.) Web apps cannot fire scheduled notifications when closed (Notification Triggers
 never shipped). In-app reminders follow the current deadline while open; an .ics calendar alarm is offered for
 closed-app reminders, clearly marked as not updating. Reliable background alerts need a push backend or native app.
 
@@ -54,3 +54,13 @@ server-side app key, an endpoint allow-list and edge caching.
 
 **D14 — Privacy.** Location is requested only when planning, used once, not stored. Shared plans include station
 names and times only.
+
+**D15 — Background alerts via the Worker (v1.1).** Web Push with VAPID; the Worker generates and stores its own
+key pair in KV, so there is no extra secret. The app sends `{leave, reminders, station, lines}`; a per-minute
+cron sends due reminders (10-minute grace window, each once) and, every 5 minutes, an alert if a line on the
+journey is closed, suspended or severely delayed. The Worker does not re-plan journeys, so a changed leave time
+reaches the server only when the app is opened. Schedules expire 3 h after the leave time; 404/410 from a push
+service removes the device. In-app system notifications are suppressed while push is on to avoid duplicates.
+
+**D16 — Line status uses `/Line/{ids}/Status`** with an explicit list of 20 line ids rather than
+`/Line/Mode/...`, so it works through the existing Worker allow-list.

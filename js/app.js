@@ -9,6 +9,7 @@ import { getPosition, permissionState, inCoverage } from './location.js';
 import { startCountdown } from './countdown.js';
 import { startMonitor, explainChange } from './monitor.js';
 import * as notify from './notify.js';
+import * as push from './push.js';
 import { shareText, share } from './share.js';
 import * as P from './prefs.js';
 import { APP_VERSION } from './version.js';
@@ -223,7 +224,7 @@ function errorText(e) {
 
 // ---------- journey screen ----------
 function bindJourney() {
-  $('#btnBack').onclick = $('#btnBack2').onclick = () => { endGo(); stopActive(); S.chosenKey = null; showView('home'); };
+  $('#btnBack').onclick = $('#btnBack2').onclick = () => { endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home'); };
   $('#btnGo').onclick = startGo;
   $('#btnGoBack').onclick = () => { endGo(); showView('journey'); };
   $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
@@ -239,6 +240,7 @@ function bindJourney() {
 function showJourney(j, changeMsg) {
   S.journey = { ...j, deadline: deadlineFor(j, P.effectivePrefs(S.dest)) };
   showView(S.going ? 'go' : 'journey');
+  syncPush();
   if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
   $('#summary').innerHTML = summaryHtml(S.journey, S.dest.name);
   $('#timeline').innerHTML = timelineHtml(S.journey, S.dest.name);
@@ -280,9 +282,20 @@ function tick(t) {
   }
   $('#statusMsg').textContent = st.msg;
   const pr = P.prefs();
-  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications);
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
+}
+
+// ---------- background alerts ----------
+function syncPush() {
+  const j = S.journey; const pr = P.prefs();
+  if (!pr.pushEnabled || !j || S.cached || MOCK) return;
+  push.syncSchedule({
+    leave: j.deadline.leave, reminders: pr.reminders, station: cleanName(j.departureStation.name),
+    destination: cleanName(S.dest.name), lines: j.lines.filter((id) => !/^N?\d/.test(id)),
+  }).then((ok) => { S.pushError = ok ? null : 'Background alerts are off on this device.'; })
+    .catch((e) => { S.pushError = e.message; });
 }
 
 // ---------- on the way ----------
@@ -323,7 +336,7 @@ function stopActive() { S.stopCountdown?.(); S.stopMonitor?.(); S.stopCountdown 
 
 // ---------- overnight & missed ----------
 function showOvernight(r) {
-  stopActive(); S.journey = null; showView('other');
+  stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
   $('#otherTitle').textContent = 'Overnight services are running';
   $('#otherSub').textContent = 'Trains continue through the night on your route, so there is no last-train deadline right now. These are the next suitable journeys. Night services usually run less often.';
   $('#otherList').innerHTML = r.next.map((j) => nightOptionHtml(j, now())).join('') || '<p class="hero-sub">No journeys found in the next two hours.</p>';
@@ -331,7 +344,7 @@ function showOvernight(r) {
 }
 
 async function showMissed(r, prev) {
-  stopActive(); S.journey = null; showView('other');
+  stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
   $('#otherTitle').textContent = prev ? 'This journey is no longer available' : 'No more trains tonight';
   const xmas = r.serviceNight.serviceDate.endsWith('-12-25');
   $('#otherSub').textContent = xmas
@@ -410,27 +423,49 @@ function openAlternatives() {
 }
 
 function openReminders() {
-  const pr = P.prefs(); const sup = notify.support();
+  const pr = P.prefs(); const sup = push.pushSupport();
   const opts = [[30, '30 min'], [15, '15 min'], [5, '5 min'], [0, 'At leave time']];
+  const icsTitle = () => `Leave for last train from ${cleanName(S.journey.departureStation.name)}`;
+  let bg;
+  if (sup.noWorker) bg = '<small>Background alerts need the LastCall Worker as the data source (Settings → Data source).</small>';
+  else if (sup.needsInstall) bg = '<small><strong>On iPhone and iPad:</strong> add LastCall to your Home Screen first (Share → Add to Home Screen), then open it from the Home Screen icon and turn this on.</small>';
+  else if (!sup.available) bg = '<small>This browser does not support background notifications. Use the calendar option below.</small>';
+  else bg = `<div class="toggle"><span>Alert me even when LastCall is closed</span><input type="checkbox" id="pushOn" ${pr.pushEnabled ? 'checked' : ''}></div>
+      <small>LastCall's server sends these at the times above. While the app is closed, your leave time is not recalculated, but you get an extra alert if a line on your journey is suspended or has severe delays. Open the app to update the plan.</small>
+      <button class="secondary" id="pushTest" type="button" style="margin-top:10px;width:100%" ${pr.pushEnabled ? '' : 'hidden'}>Send a test alert</button>
+      <small id="pushMsg">${S.pushError ? esc(S.pushError) : ''}</small>`;
   openSheet('Departure reminders', `
     <div class="set"><span>Remind me before my leave time</span>
       <div class="seg" id="remSeg">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${pr.reminders.includes(v)}">${l}</button>`).join('')}</div></div>
-    <div class="set toggle"><span>In-app reminders</span><input type="checkbox" id="remOn" ${pr.notifications ? 'checked' : ''} ${sup.notifications ? '' : 'disabled'}></div>
-    <div class="set"><small><strong>Important:</strong> web apps cannot run in the background. These reminders only fire while LastCall is open on screen, and they follow any change to your leave time. If you lock your phone or close the app, they will not fire.${sup.notifications ? '' : ' This browser does not support notifications; reminders appear as banners in the app.'}</small></div>
-    <div class="set"><a class="secondary" style="display:grid;place-items:center;text-decoration:none" id="icsBtn" download="lastcall.ics">Add to calendar (works when closed)</a>
-      <small>Your calendar will alert you even if LastCall is closed, but it will not update if your train changes. Check LastCall before you leave.</small></div>`, (b) => {
+    <div class="set"><span>Background alerts</span>${bg}</div>
+    <div class="set"><div class="toggle"><span>Alerts while the app is open</span><input type="checkbox" id="remOn" ${pr.notifications || pr.pushEnabled ? 'checked' : ''} ${pr.pushEnabled ? 'disabled' : ''}></div>
+      <small>These follow every change to your leave time while LastCall is on screen.</small></div>
+    <div class="set"><a class="secondary btn-link" id="icsBtn" download="lastcall.ics">Add to calendar</a>
+      <small>A calendar alarm works without notifications, but it will not move if your train changes.</small></div>`, (b) => {
+    const setIcs = () => { b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, icsTitle(), P.prefs().reminders); };
     b.querySelectorAll('#remSeg button').forEach((btn) => { btn.onclick = () => {
       const v = +btn.dataset.v; const cur = P.prefs().reminders; const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
-      P.setPref('reminders', next); btn.setAttribute('aria-pressed', String(next.includes(v)));
-      b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, `Leave for last train from ${cleanName(S.journey.departureStation.name)}`, next);
+      P.setPref('reminders', next); btn.setAttribute('aria-pressed', String(next.includes(v))); setIcs(); syncPush();
     }; });
     b.querySelector('#remOn').onchange = async (e) => {
-      if (e.target.checked && sup.notifications && Notification.permission !== 'granted') {
-        const perm = await notify.requestPermission(); if (perm !== 'granted') banner('Notifications are blocked; reminders will show as in-app banners only.');
-      }
+      if (e.target.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') await notify.requestPermission();
       P.setPref('notifications', e.target.checked);
     };
-    b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, `Leave for last train from ${cleanName(S.journey.departureStation.name)}`, pr.reminders);
+    const msg = (t) => { const m = b.querySelector('#pushMsg'); if (m) m.textContent = t; };
+    const pushOn = b.querySelector('#pushOn');
+    if (pushOn) pushOn.onchange = async () => {
+      pushOn.disabled = true;
+      try {
+        if (pushOn.checked) { await push.enablePush(); P.setPref('pushEnabled', true); syncPush(); msg('Background alerts are on for this journey.'); }
+        else { await push.disablePush(); P.setPref('pushEnabled', false); msg('Background alerts are off.'); }
+      } catch (e) { pushOn.checked = false; P.setPref('pushEnabled', false); msg(e.message); }
+      pushOn.disabled = false;
+      b.querySelector('#pushTest').hidden = !P.prefs().pushEnabled;
+      b.querySelector('#remOn').disabled = P.prefs().pushEnabled;
+    };
+    const t = b.querySelector('#pushTest');
+    if (t) t.onclick = async () => { t.disabled = true; try { await push.testPush(); msg('Test alert sent. It should arrive within a few seconds.'); } catch (e) { msg(e.message); } t.disabled = false; };
+    setIcs();
   });
 }
 

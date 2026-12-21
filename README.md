@@ -16,6 +16,8 @@ Open `http://localhost:8080/?mock=1&at=23:30` to explore the interface on a clea
 
 ## Deploy
 - **Front end:** any static HTTPS host; GitHub Pages works as-is (relative paths, no build step).
+- **Worker setup (Cloudflare dashboard):** paste `worker/src/index.js`; add secret `TFL_APP_KEY`, text variable
+  `ALLOWED_ORIGINS`, KV binding `LASTCALL_KV`, and a cron trigger `* * * * *` (background alerts).
 - **Optional proxy:** `cd worker && npx wrangler deploy && npx wrangler secret put TFL_APP_KEY`, then set
   Settings → Data source to the Worker URL (or set `window.LASTCALL_CONFIG = { apiBase }` before `js/app.js`).
 
