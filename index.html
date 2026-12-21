@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LastCall</title>
+  <meta name="description" content="Enjoy your night. Know when to leave. The last-train companion for London.">
+  <meta name="theme-color" content="#0E1524" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F6F5F1" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="top">
+      <div class="brand" aria-label="LastCall"><span class="logo-dot" aria-hidden="true"></span>LastCall</div>
+      <div class="top-right">
+        <button id="dataStatus" class="pill" type="button" hidden></button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" role="status" hidden></div>
+
+    <!-- HOME -->
+    <main id="viewHome" class="view">
+      <section class="field">
+        <div class="label">From</div>
+        <button id="btnLocation" class="row-btn" type="button">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+          <span id="locText" class="row-main">Current location</span>
+          <span id="locSub" class="row-sub"></span>
+        </button>
+      </section>
+
+      <section class="field">
+        <div class="label">To</div>
+        <div class="search">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="destInput" type="search" autocomplete="off" enterkeyhint="search" placeholder="Destination station" aria-label="Destination station" aria-controls="destList" aria-autocomplete="list">
+        </div>
+        <ul id="destList" class="list" role="listbox"></ul>
+      </section>
+
+      <div class="spacer"></div>
+      <div id="homeNote" class="note"></div>
+      <button id="btnFind" class="primary" type="button" disabled>Find my last train</button>
+    </main>
+
+    <!-- JOURNEY -->
+    <main id="viewJourney" class="view" hidden>
+      <button id="btnBack" class="link back" type="button">‹ Change</button>
+      <section class="hero" id="hero">
+        <div class="hero-label" id="heroLabel">Time left before you need to leave</div>
+        <div class="count" id="count" aria-live="off">--:--:--</div>
+        <div class="leave-by" id="leaveBy"></div>
+        <div class="status-msg" id="statusMsg" aria-live="polite"></div>
+      </section>
+      <div id="change" class="change" role="alert" hidden></div>
+      <dl class="summary" id="summary"></dl>
+      <ol class="timeline" id="timeline"></ol>
+      <div id="warnings" class="warnings"></div>
+      <p class="meta" id="meta"></p>
+      <div class="actions">
+        <button id="btnRemind" class="secondary" type="button">Reminder</button>
+        <button id="btnAlts" class="secondary" type="button">Alternatives</button>
+        <button id="btnRefresh" class="secondary" type="button">Refresh</button>
+        <button id="btnShare" class="secondary" type="button">Share</button>
+      </div>
+    </main>
+
+    <!-- OVERNIGHT / MISSED -->
+    <main id="viewOther" class="view" hidden>
+      <button id="btnBack2" class="link back" type="button">‹ Change</button>
+      <section class="hero"><div class="hero-title" id="otherTitle"></div><p class="hero-sub" id="otherSub"></p></section>
+      <div id="otherList"></div>
+      <div id="otherExtra"></div>
+    </main>
+
+    <div id="loading" class="loading" hidden><div class="spinner" aria-hidden="true"></div><div id="loadingText">Planning</div></div>
+  </div>
+
+  <!-- Sheets -->
+  <dialog id="sheet" class="sheet">
+    <div class="sheet-inner">
+      <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+      <div id="sheetBody"></div>
+    </div>
+  </dialog>
+
+  <noscript>LastCall needs JavaScript to plan journeys.</noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,384 @@
+// LastCall controller: wires services to the interface.
+import * as tfl from './tfl.js';
+import { CONFIG, setApiBase } from './config.js';
+import { fmtTime, fmtCountdown, londonParts, londonToEpoch } from './time.js';
+import { planLastJourney, planNightOptions, PACE } from './planner.js';
+import { deadlineFor, statusAt } from './deadline.js';
+import { getPosition, permissionState, inCoverage } from './location.js';
+import { startCountdown } from './countdown.js';
+import { startMonitor, explainChange } from './monitor.js';
+import * as notify from './notify.js';
+import { shareText, share } from './share.js';
+import * as P from './prefs.js';
+import { $, esc, cleanName, summaryHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
+
+// ---------- mock mode (development only, always bannered) ----------
+const params = new URLSearchParams(location.search);
+const MOCK = params.has('mock');
+let api = tfl; let clockOffset = 0;
+if (MOCK) {
+  const { mockApi } = await import('./mock.js');
+  api = mockApi();
+  const atParam = params.get('at'); // e.g. ?mock=1&at=23:30
+  if (atParam) {
+    const [h, m] = atParam.split(':').map(Number); const p = londonParts(Date.now());
+    clockOffset = londonToEpoch(p.y, p.m, p.d, h, m) - Date.now();
+  }
+}
+const now = () => Date.now() + clockOffset;
+
+// ---------- state ----------
+const S = { origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+
+// ---------- boot ----------
+applyTheme();
+if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
+registerSW();
+bindHome();
+bindJourney();
+window.addEventListener('online', updateDataStatus); window.addEventListener('offline', updateDataStatus);
+updateDataStatus();
+init();
+
+async function init() {
+  const def = P.defaultDestination();
+  const pre = def?.station || P.prefs().recent[0]; // default home, else the last station used
+  if (pre) setDest(pre);
+  renderDestList('');
+  if (!navigator.onLine) {
+    const c = P.cachedResult();
+    if (c?.result?.primary) { S.dest = c.dest; S.result = c.result; S.cached = true; showJourney(pickPrimary()); return; }
+  }
+  // Returning user: saved home + location already permitted → plan immediately.
+  if (def && (MOCK || (await permissionState()) === 'granted')) findLastTrain();
+}
+
+// ---------- home ----------
+function bindHome() {
+  $('#btnSettings').onclick = openSettings;
+  $('#btnLocation').onclick = openLocationSheet;
+  $('#btnFind').onclick = findLastTrain;
+  let t = 0;
+  $('#destInput').addEventListener('input', (e) => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(() => renderDestList(q), 220); });
+  $('#destInput').addEventListener('focus', () => renderDestList($('#destInput').value.trim()));
+}
+
+async function renderDestList(q) {
+  const list = $('#destList');
+  if (q.length < 2) {
+    const prefs = P.prefs(); let html = '';
+    if (prefs.saved.length) html += `<li class="group">Saved</li>` + prefs.saved.map((s) => stationLi(s.station, `${s.label}${s.isDefault ? ' · default' : ''}`)).join('');
+    if (prefs.recent.length) html += `<li class="group">Recent</li>` + prefs.recent.map((s) => stationLi(s)).join('');
+    list.innerHTML = html; bindStationLis(list, [...prefs.saved.map((s) => s.station), ...prefs.recent]); return;
+  }
+  try {
+    const res = await api.searchStations(q);
+    list.innerHTML = res.length ? res.map((s) => stationLi(s)).join('') : '<li class="group">No matching London stations</li>';
+    bindStationLis(list, res);
+  } catch (e) { list.innerHTML = `<li class="group">Station search failed: ${esc(e.message)}</li>`; }
+}
+function stationLi(s, sub) {
+  const nets = (s.modes || []).filter((m) => m !== 'bus').map((m) => `<span class="chip">${esc(modeShort(m))}</span>`).join(' ');
+  return `<li role="option" data-id="${esc(s.icsId)}"><span><span>${esc(cleanName(s.name))}</span>${sub ? `<div class="sub">${esc(sub)}</div>` : s.zone ? `<div class="sub">Zone ${esc(s.zone)}</div>` : ''}</span><span>${nets}</span></li>`;
+}
+function bindStationLis(list, stations) {
+  list.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const s = stations.find((x) => x.icsId === li.dataset.id); if (s) { setDest(s); list.innerHTML = ''; } }; });
+}
+function modeShort(m) { return ({ tube: 'Tube', overground: 'Overground', 'elizabeth-line': 'Elizabeth', dlr: 'DLR', tram: 'Tram', 'national-rail': 'Rail' })[m] || m; }
+
+function setDest(s) {
+  S.dest = s; $('#destInput').value = cleanName(s.name); $('#btnFind').disabled = false;
+  $('#homeNote').textContent = '';
+}
+
+function setOrigin(o) {
+  S.origin = o;
+  $('#locText').textContent = o.label || 'Current location';
+  $('#locSub').textContent = o.source === 'gps' ? `GPS · accurate to about ${metres(o.accuracyM)}` : 'Entered manually';
+  if (!inCoverage(o)) banner('That location looks outside London. LastCall plans journeys on the TfL network only (zones 1–9).');
+}
+
+async function ensureOrigin() {
+  if (S.origin && now() - (S.origin.at || 0) < 5 * 60_000) return S.origin;
+  if (MOCK) { setOrigin({ lat: 51.5129, lon: -0.1243, label: 'Covent Garden (mock)', source: 'manual', at: now() }); return S.origin; }
+  if (S.origin?.source === 'manual') return S.origin;
+  loading('Finding your location');
+  try {
+    const p = await getPosition();
+    p.label = 'Current location';
+    try { const near = await tfl.nearbyStations(p.lat, p.lon, 600); if (near[0]) p.label = `Near ${cleanName(near[0].name)}`; } catch { /* label only */ }
+    setOrigin(p); return p;
+  } finally { loading(false); }
+}
+
+// ---------- planning ----------
+async function findLastTrain() {
+  if (!S.dest) { $('#homeNote').textContent = 'Choose a destination station first.'; return; }
+  try { await ensureOrigin(); }
+  catch (e) { $('#homeNote').textContent = e.message; openLocationSheet(); return; }
+  P.addRecent(S.dest);
+  await plan({ initial: true });
+}
+
+async function plan({ initial = false, reason = null } = {}) {
+  const prev = S.journey;
+  S.lastReplan = now();
+  if (initial) loading('Checking services');
+  try {
+    const result = await planLastJourney({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api, onProgress: (t) => initial && loading(t) });
+    S.result = result; S.cached = false; S.statusAt = Date.now();
+    if (result.kind === 'last') {
+      const j = pickPrimary();
+      P.cacheResult({ dest: S.dest, result: { ...result, candidates: result.candidates.slice(0, 6) } });
+      const msg = !initial && prev ? explainChange(prev, j, reason, result.candidates) : null;
+      showJourney(j, msg);
+      if (msg) notify.show(msg);
+    } else if (result.kind === 'overnight') showOvernight(result);
+    else showMissed(result, prev);
+  } catch (e) {
+    if (initial) { showView('home'); $('#homeNote').textContent = errorText(e); }
+    else banner(`Could not refresh: ${errorText(e)} Showing the last verified journey.`);
+  } finally { loading(false); updateDataStatus(); }
+}
+
+function pickPrimary() {
+  const c = S.result.candidates || [];
+  return (S.chosenKey && c.find((j) => j.key === S.chosenKey)) || S.result.primary;
+}
+
+function errorText(e) {
+  if (e?.kind === 'rate') return 'TfL’s rate limit has been reached. Wait a minute and try again.';
+  if (e?.kind === 'offline' || e?.kind === 'network') return 'Transport data is unavailable — check your internet connection.';
+  return `Transport data is unavailable (${e?.message || 'unknown error'}).`;
+}
+
+// ---------- journey screen ----------
+function bindJourney() {
+  $('#btnBack').onclick = $('#btnBack2').onclick = () => { stopActive(); S.chosenKey = null; showView('home'); };
+  $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
+  $('#btnAlts').onclick = openAlternatives;
+  $('#btnRemind').onclick = openReminders;
+  $('#btnShare').onclick = async () => {
+    const r = await share(shareText(S.journey, cleanName(S.dest.name)));
+    if (r === 'copied') banner('Plan copied to clipboard.', '', 2500); else if (r === 'failed') banner('Sharing is not available in this browser.');
+  };
+}
+
+function showJourney(j, changeMsg) {
+  S.journey = { ...j, deadline: deadlineFor(j, P.effectivePrefs(S.dest)) };
+  showView('journey');
+  $('#summary').innerHTML = summaryHtml(S.journey, S.dest.name);
+  $('#timeline').innerHTML = timelineHtml(S.journey, S.dest.name);
+  const notes = (S.result.notes || []).map((t) => ({ kind: 'note', text: t }));
+  if (!S.journey.stepFreeKnown && P.effectivePrefs(S.dest).stepFree) notes.push({ kind: 'note', text: 'Step-free access could not be confirmed for every leg from TfL data. Check before travelling.' });
+  if (S.journey.accessWalkApprox) notes.push({ kind: 'note', text: 'Walking time is an approximate estimate (no walking route available). Consider a larger safety buffer.' });
+  $('#warnings').innerHTML = warningsHtml(S.journey, notes);
+  $('#change').hidden = !changeMsg; $('#change').textContent = changeMsg || '';
+  renderMeta();
+  stopActive();
+  S.stopCountdown = startCountdown(tick);
+  if (!S.cached && !MOCK) S.stopMonitor = startMonitor({ getJourney: () => S.journey, replan: (reason) => plan({ reason }), onStatus: (s) => { if (s.ok) S.statusAt = s.at; renderMeta(); updateDataStatus(); } });
+}
+
+function renderMeta() {
+  const r = S.result; const sn = r.serviceNight; const j = S.journey;
+  const ctx = [sn.bankHoliday && `${sn.bankHoliday} timetable`, sn.isFriOrSatNight && 'Friday/Saturday night — Night Tube runs on some lines'].filter(Boolean).join(' · ');
+  const live = j.live.firstConfirmed ? `First train confirmed in live departures at ${fmtTime(j.live.checkedAt)}.` : 'Times are from the TfL timetable; live confirmation appears about 30 minutes before departure where TfL provides predictions.';
+  $('#meta').innerHTML = `${S.cached ? '<strong>Cached journey — not live.</strong> ' : ''}Last verified ${fmtTime(r.searchedAt)}${S.statusAt ? ` · line status ${fmtTime(S.statusAt)}` : ''}. ${esc(live)} ${ctx ? esc(ctx) + '.' : ''} Connections are not guaranteed.`;
+}
+
+function tick(t) {
+  const j = S.journey; if (!j) return;
+  const st = statusAt(now(), j.deadline);
+  const hero = $('#hero'); hero.dataset.tone = st.tone;
+  if (st.id === 'atRisk') {
+    $('#heroLabel').textContent = 'Spare time left to still make this train';
+    $('#count').textContent = fmtCountdown(st.physicalMarginMs);
+    $('#leaveBy').textContent = `Planned leave time ${fmtTime(j.deadline.leave)} has passed`;
+  } else if (st.id === 'gone') {
+    $('#heroLabel').textContent = 'Journey no longer possible';
+    $('#count').textContent = '--:--:--';
+    $('#leaveBy').textContent = 'Searching for alternatives…';
+    if (now() - S.lastReplan > 60_000 && !S.cached) plan({ reason: 'You can no longer reach your planned train in time.' });
+  } else {
+    $('#heroLabel').textContent = 'Time left before you need to leave';
+    $('#count').textContent = fmtCountdown(Math.max(0, st.left));
+    $('#leaveBy').textContent = `Leave by ${fmtTime(j.deadline.leave)}`;
+  }
+  $('#statusMsg').textContent = st.msg;
+  const pr = P.prefs();
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications);
+  if (fired) banner(fired, '', 6000);
+  if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
+}
+
+function stopActive() { S.stopCountdown?.(); S.stopMonitor?.(); S.stopCountdown = S.stopMonitor = null; }
+
+// ---------- overnight & missed ----------
+function showOvernight(r) {
+  stopActive(); S.journey = null; showView('other');
+  $('#otherTitle').textContent = 'Overnight services are running';
+  $('#otherSub').textContent = 'Trains continue through the night on your route, so there is no last-train deadline right now. These are the next suitable journeys. Night services usually run less often.';
+  $('#otherList').innerHTML = r.next.map((j) => nightOptionHtml(j, now())).join('') || '<p class="hero-sub">No journeys found in the next two hours.</p>';
+  $('#otherExtra').innerHTML = `<p class="meta">Checked ${fmtTime(r.searchedAt)} using the TfL Journey Planner.</p>`;
+}
+
+async function showMissed(r, prev) {
+  stopActive(); S.journey = null; showView('other');
+  $('#otherTitle').textContent = prev ? 'This journey is no longer available' : 'No more trains tonight';
+  const xmas = r.serviceNight.serviceDate.endsWith('-12-25');
+  $('#otherSub').textContent = xmas
+    ? 'TfL does not run Underground, Overground, Elizabeth line, DLR, tram or most rail services on Christmas Day. Check for limited bus services below.'
+    : `No rail journey to ${cleanName(S.dest.name)} can still be completed tonight from here with your settings (${P.effectivePrefs(S.dest).bufferMin} min buffer, up to ${metres(P.prefs().maxWalkM)} walking).`;
+  $('#otherList').innerHTML = '<p class="hero-sub">Looking for night buses and mixed routes…</p>';
+  $('#otherExtra').innerHTML = taxiHtml();
+  try {
+    const opts = await planNightOptions({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api });
+    $('#otherList').innerHTML = opts.length ? `<div class="label">Verified by TfL Journey Planner</div>${opts.map((j) => nightOptionHtml(j, now())).join('')}` : '<p class="hero-sub">TfL found no bus or rail journeys right now.</p>';
+  } catch (e) { $('#otherList').innerHTML = `<p class="hero-sub">${esc(errorText(e))}</p>`; }
+}
+
+function taxiHtml() {
+  const d = S.dest; const drop = d.lat ? `&dropoff[latitude]=${d.lat}&dropoff[longitude]=${d.lon}&dropoff[nickname]=${encodeURIComponent(cleanName(d.name))}` : '';
+  return `<div class="alt"><h3>Taxi and private hire — not verified by LastCall</h3>
+    <p>Prices and availability come from the provider, not TfL.</p>
+    <p>Cabwise (TfL): text <strong>CAB</strong> to <strong>60835</strong> for two licensed numbers near you.</p>
+    <p><a href="https://m.uber.com/ul/?action=setPickup&pickup=my_location${drop}" target="_blank" rel="noopener">Open Uber</a> · <a href="https://tfl.gov.uk/modes/taxis-and-minicabs/" target="_blank" rel="noopener">TfL taxi advice</a></p></div>`;
+}
+
+// ---------- sheets ----------
+const sheet = $('#sheet');
+sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
+function openSheet(title, html, bind) { $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; bind?.($('#sheetBody')); if (!sheet.open) sheet.showModal(); }
+
+function openLocationSheet() {
+  openSheet('Where are you?', `
+    <div class="set"><button class="secondary" style="width:100%" id="useGps" type="button">Use my current location</button>
+      <small>LastCall uses your location once, to find nearby stations and walking routes. It is not stored or tracked.</small></div>
+    <div class="set"><span>Venue, address or postcode</span><input class="text-in" id="placeQ" type="search" placeholder="e.g. Wembley Stadium, SE1 9SG" autocomplete="off"><ul class="list" id="placeList"></ul>
+      <small>Use this if GPS is off, inaccurate, or you want to plan from somewhere else.</small></div>`, (b) => {
+    b.querySelector('#useGps').onclick = async () => {
+      S.origin = null;
+      try { sheet.close(); await ensureOrigin(); if (S.dest && !$('#viewHome').hidden) $('#homeNote').textContent = ''; } catch (e) { openLocationSheet(); $('#placeList').innerHTML = `<li class="group">${esc(e.message)}</li>`; }
+    };
+    let t = 0;
+    b.querySelector('#placeQ').oninput = (e) => { clearTimeout(t); const q = e.target.value.trim(); if (q.length < 3) return; t = setTimeout(async () => {
+      const ul = b.querySelector('#placeList');
+      try {
+        const res = await api.findPlaces(q);
+        ul.innerHTML = res.length ? res.map((p, i) => `<li data-i="${i}">${esc(p.name)}<span class="chip">${esc(p.type || 'place')}</span></li>`).join('') : '<li class="group">No places found in London</li>';
+        ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { const p = res[+li.dataset.i]; setOrigin({ lat: p.lat, lon: p.lon, label: p.name, source: 'manual', at: now() }); sheet.close(); }; });
+      } catch (err) { ul.innerHTML = `<li class="group">${esc(errorText(err))}</li>`; }
+    }, 350); };
+  });
+}
+
+function openAlternatives() {
+  const alts = S.result.alternatives || [];
+  openSheet('Alternative journeys', `${alts.map((o) => altHtml(o, S.dest.name)).join('')}
+    ${alts.length < 2 ? '<p class="hero-sub">No other useful rail journeys were found. LastCall does not invent services.</p>' : ''}
+    <div class="set"><button class="secondary" style="width:100%" id="nightBtn" type="button">Show night bus options</button><div id="nightOut"></div></div>`, (b) => {
+    b.querySelectorAll('[data-use]').forEach((btn) => { btn.onclick = () => { S.chosenKey = btn.dataset.use; sheet.close(); showJourney(pickPrimary()); }; });
+    b.querySelector('#nightBtn').onclick = async () => {
+      const out = b.querySelector('#nightOut'); out.innerHTML = '<p class="meta">Searching…</p>';
+      try {
+        const after = Math.max(now(), S.journey.firstDep);
+        const opts = await planNightOptions({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: after, api });
+        out.innerHTML = opts.filter((j) => j.hasBus).map((j) => nightOptionHtml(j, now())).join('') || '<p class="meta">No bus journeys found after your last train.</p>';
+      } catch (e) { out.innerHTML = `<p class="meta">${esc(errorText(e))}</p>`; }
+    };
+  });
+}
+
+function openReminders() {
+  const pr = P.prefs(); const sup = notify.support();
+  const opts = [[30, '30 min'], [15, '15 min'], [5, '5 min'], [0, 'At leave time']];
+  openSheet('Departure reminders', `
+    <div class="set"><span>Remind me before my leave time</span>
+      <div class="seg" id="remSeg">${opts.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${pr.reminders.includes(v)}">${l}</button>`).join('')}</div></div>
+    <div class="set toggle"><span>In-app reminders</span><input type="checkbox" id="remOn" ${pr.notifications ? 'checked' : ''} ${sup.notifications ? '' : 'disabled'}></div>
+    <div class="set"><small><strong>Important:</strong> web apps cannot run in the background. These reminders only fire while LastCall is open on screen, and they follow any change to your leave time. If you lock your phone or close the app, they will not fire.${sup.notifications ? '' : ' This browser does not support notifications; reminders appear as banners in the app.'}</small></div>
+    <div class="set"><a class="secondary" style="display:grid;place-items:center;text-decoration:none" id="icsBtn" download="lastcall.ics">Add to calendar (works when closed)</a>
+      <small>Your calendar will alert you even if LastCall is closed, but it will not update if your train changes. Check LastCall before you leave.</small></div>`, (b) => {
+    b.querySelectorAll('#remSeg button').forEach((btn) => { btn.onclick = () => {
+      const v = +btn.dataset.v; const cur = P.prefs().reminders; const next = cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v];
+      P.setPref('reminders', next); btn.setAttribute('aria-pressed', String(next.includes(v)));
+      b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, `Leave for last train from ${cleanName(S.journey.departureStation.name)}`, next);
+    }; });
+    b.querySelector('#remOn').onchange = async (e) => {
+      if (e.target.checked && sup.notifications && Notification.permission !== 'granted') {
+        const perm = await notify.requestPermission(); if (perm !== 'granted') banner('Notifications are blocked; reminders will show as in-app banners only.');
+      }
+      P.setPref('notifications', e.target.checked);
+    };
+    b.querySelector('#icsBtn').href = notify.calendarFile(S.journey.deadline.leave, `Leave for last train from ${cleanName(S.journey.departureStation.name)}`, pr.reminders);
+  });
+}
+
+function openSettings() {
+  const pr = P.prefs();
+  const customBuf = ![5, 10, 15, 20].includes(pr.bufferMin);
+  openSheet('Settings', `
+    <div class="set"><span>Safety buffer</span>${seg('bufferMin', [[5, '5'], [10, '10'], [15, '15'], [20, '20']], pr.bufferMin)}
+      <input class="text-in" style="margin-top:8px" id="bufCustom" type="number" min="0" max="90" inputmode="numeric" placeholder="Custom (minutes)" value="${customBuf ? pr.bufferMin : ''}">
+      <small>Time to spare at the station. LastCall never shrinks it to make a later train look possible.</small></div>
+    <div class="set"><span>Walking pace</span>${seg('pace', Object.entries(PACE).map(([k, v]) => [k, v.label]), pr.pace)}</div>
+    <div class="set"><span>Maximum walk to a station</span>${seg('maxWalkM', [[800, '800 m'], [1200, '1.2 km'], [1600, '1.6 km'], [2400, '2.4 km']], pr.maxWalkM)}</div>
+    <div class="set"><span>Maximum changes</span>${seg('maxChanges', [[0, 'Direct'], [1, '1'], [2, '2'], [3, '3+']], pr.maxChanges)}</div>
+    <div class="set toggle"><span>Step-free journeys only</span><input type="checkbox" data-bool="stepFree" ${pr.stepFree ? 'checked' : ''}></div>
+    <div class="set"><div class="toggle"><span>Event mode</span><input type="checkbox" data-bool="eventMode" ${pr.eventMode ? 'checked' : ''}></div>
+      ${seg('eventAllowanceMin', [[10, '10'], [15, '15'], [20, '20'], [30, '30']], pr.eventAllowanceMin)}
+      <small>Extra minutes for leaving a stadium, concert or theatre, crowds and station queues. This is your allowance, not a crowd prediction.</small></div>
+    <div class="set toggle"><span>Suggest night buses when trains have finished</span><input type="checkbox" data-bool="includeNightBus" ${pr.includeNightBus ? 'checked' : ''}></div>
+    <div class="set"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], pr.theme)}</div>
+    <div class="set"><span>Saved destinations</span>
+      ${pr.saved.map((s) => `<div class="toggle"><span>${esc(s.label)} · ${esc(cleanName(s.station.name))}${s.isDefault ? ' (default)' : ''}</span><span><button class="link" data-def="${esc(s.label)}" type="button">Default</button> <button class="link" data-del="${esc(s.label)}" type="button">Remove</button></span></div>`).join('') || '<small>None yet.</small>'}
+      ${S.dest ? `<div class="seg" style="margin-top:8px">${['Home', 'Work', 'Family', 'University', 'Favourite'].map((l) => `<button type="button" data-save="${l}">Save ${esc(cleanName(S.dest.name))} as ${l}</button>`).join('')}</div>` : '<small>Choose a destination to save it.</small>'}</div>
+    <div class="set"><span>Coverage</span><small>London only: Underground, Overground, Elizabeth line, DLR, Trams and National Rail within the TfL network (zones 1–9). Powered by TfL Open Data. Buses are offered as alternatives. Times are timetable data unless marked Live. Connections are not guaranteed.</small></div>
+    <div class="set"><span>Data source (advanced)</span><input class="text-in" id="apiBase" value="${esc(CONFIG.apiBase)}"><small>Point this at your LastCall Cloudflare Worker to use a TfL app key and edge caching.</small></div>`, (b) => {
+    b.querySelectorAll('[data-seg] button').forEach((btn) => { btn.onclick = () => {
+      const key = btn.closest('[data-seg]').dataset.seg; const raw = btn.dataset.v; const v = isNaN(+raw) ? raw : +raw;
+      P.setPref(key, v); btn.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));
+      if (key === 'theme') applyTheme(); prefsChanged();
+    }; });
+    b.querySelectorAll('[data-bool]').forEach((cb) => { cb.onchange = () => { P.setPref(cb.dataset.bool, cb.checked); prefsChanged(); }; });
+    b.querySelector('#bufCustom').onchange = (e) => { const v = Math.max(0, Math.min(90, Math.round(+e.target.value))); if (Number.isFinite(v) && e.target.value !== '') { P.setPref('bufferMin', v); prefsChanged(); } };
+    b.querySelectorAll('[data-save]').forEach((btn) => { btn.onclick = () => { P.saveDestination(btn.dataset.save, S.dest, btn.dataset.save === 'Home' || !P.prefs().saved.length); openSettings(); }; });
+    b.querySelectorAll('[data-def]').forEach((btn) => { btn.onclick = () => { const s = P.prefs().saved.find((x) => x.label === btn.dataset.def); P.saveDestination(s.label, s.station, true); openSettings(); }; });
+    b.querySelectorAll('[data-del]').forEach((btn) => { btn.onclick = () => { P.removeDestination(btn.dataset.del); openSettings(); }; });
+    b.querySelector('#apiBase').onchange = (e) => { setApiBase(e.target.value.trim().replace(/\/$/, '')); tfl.clearCache(); };
+  });
+}
+
+var prefsTimer = 0;
+function prefsChanged() {
+  // Buffer and event allowance change only the deadline; search settings need a new plan.
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => { if (S.journey && !$('#viewJourney').hidden) plan({ reason: 'Your settings changed.' }); }, 600);
+}
+
+// ---------- chrome ----------
+function showView(v) {
+  $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other';
+  window.scrollTo(0, 0);
+}
+function loading(text) { $('#loading').hidden = !text; if (text) $('#loadingText').textContent = `${text}…`; }
+var bannerTimer = 0; // var: banner() can run during boot, before this line executes
+function banner(text, cls = '', ms = 0) {
+  if (MOCK && cls !== 'mock' && $('#banner').classList.contains('mock')) { console.info(text); return; }
+  const b = $('#banner'); b.textContent = text; b.className = `banner ${cls}`; b.hidden = false;
+  clearTimeout(bannerTimer); if (ms) bannerTimer = setTimeout(() => { b.hidden = true; }, ms);
+}
+function updateDataStatus() {
+  const pill = $('#dataStatus');
+  let text = '';
+  if (MOCK) text = 'Mock data';
+  else if (!navigator.onLine) text = 'Offline';
+  else if (S.cached) text = 'Cached';
+  else if (tfl.stats.lastError === 'rate') text = 'Rate limited';
+  else if (S.result && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs) text = 'Data may be out of date';
+  pill.hidden = !text; pill.textContent = text;
+  pill.onclick = () => banner(text === 'Offline' ? 'You are offline. Any journey shown is cached and not live.' : text === 'Cached' ? 'This journey was calculated earlier and is not live. Refresh when online.' : text);
+}
+function applyTheme() { const t = P.prefs().theme; document.documentElement.dataset.theme = t === 'auto' ? '' : t; if (t === 'auto') delete document.documentElement.dataset.theme; }
+function registerSW() { if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {}); }

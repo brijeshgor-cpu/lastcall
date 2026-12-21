@@ -1,0 +1,9 @@
+name = "lastcall-tfl"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Comma-separated list of front-end origins, e.g. "https://<user>.github.io". Empty = any origin.
+ALLOWED_ORIGINS = ""
+
+# Secret (never commit): npx wrangler secret put TFL_APP_KEY

@@ -1,0 +1,264 @@
+// Journey planning engine: finds the last viable complete rail journey from a point to a station.
+//
+// Why not just ask TfL for "the last train"? The Journey Planner has no such query, and its
+// `timeAdjustments.latest` link is only a hint. So we search the service night ourselves:
+//   1. probe "departing now"              → is any rail journey possible?
+//   2. probe near the end of the night    → is there continuous overnight service (Night Tube)?
+//   3. binary-search the last time a probe still returns a same-night rail journey
+//   4. step forward from the latest found journey until nothing later comes back
+//   5. repeat a short focused search from other nearby stations (with routed walks)
+//   6. drop non-viable connections, apply live line status, rank by latest leave time
+import * as tfl from './tfl.js';
+import { CONFIG } from './config.js';
+import { serviceNight, fmtTime } from './time.js';
+import { normaliseJourney, withAccessWalk } from './journey-model.js';
+import { deadlineFor } from './deadline.js';
+
+const MIN = 60_000;
+export const PACE = {
+  relaxed: { tfl: 'Slow', mPerMin: 65, label: 'Relaxed' },
+  normal: { tfl: 'Average', mPerMin: 80, label: 'Normal' },
+  brisk: { tfl: 'Fast', mPerMin: 95, label: 'Brisk' },
+};
+const BLOCKING = new Set([1, 2, 16]);           // Closed, Suspended, Not Running
+const PARTIAL = new Set([3, 4, 5, 11, 15]);     // Part Suspended, Planned/Part Closure, Part Closed, Diverted
+const DELAY = new Set([6, 7, 9, 17]);           // Severe, Reduced, Minor delays, Issues reported
+const PREDICTABLE = new Set(['tube', 'dlr', 'overground', 'elizabeth-line', 'tram']);
+
+export async function planLastJourney({ origin, dest, prefs, now = Date.now(), api = tfl, onProgress = () => {} }) {
+  const sn = serviceNight(now);
+  const pace = PACE[prefs.pace] || PACE.normal;
+  const maxWalkMin = Math.ceil(prefs.maxWalkM / pace.mPerMin);
+  const jOpts = { walkingSpeed: pace.tfl, stepFree: prefs.stepFree, maxWalkingMinutes: maxWalkMin };
+  const from = `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
+  const collected = new Map();
+  const log = [];
+  const notes = [];
+  let calls = 0;
+
+  async function probe(fromId, T, walk = null) {
+    calls++;
+    const raw = await api.journeys(fromId, dest.icsId, T, jOpts);
+    const list = [];
+    for (const r of raw.journeys || []) {
+      let j = normaliseJourney(r);
+      if (!j || !j.viable) continue;
+      if (j.changes > prefs.maxChanges) continue;
+      if (j.firstDep >= sn.end) continue;                         // belongs to the next service day
+      // A first train is useless if a required connection has already stopped for the night:
+      // planners will happily return "wait at the interchange until the first train tomorrow".
+      if (j.legs.some((l) => !l.isWalk && l.dep >= sn.end)) continue;
+      if (j.connections.some((c) => c.waitMin > CONFIG.maxConnectionWaitMin)) continue;
+      if (j.firstDep > T + CONFIG.serviceGapMin * MIN) continue;  // nothing near this time
+      if (walk) j = withAccessWalk(j, walk);
+      j.origin = walk ? 'station' : 'location';
+      list.push(j);
+      const prev = collected.get(j.key);
+      if (!prev || j.accessWalkMin < prev.accessWalkMin) collected.set(j.key, j);
+    }
+    log.push({ from: fromId, at: fmtTime(T), found: list.length, latest: list.length ? fmtTime(Math.max(...list.map((x) => x.firstDep))) : null });
+    return list;
+  }
+
+  // Round 1 (parallel): now, ~02:30 and shortly before the night ends.
+  onProgress('Checking services from your location');
+  const lateProbe = sn.end - CONFIG.overnightProbeBeforeEndMin * MIN;
+  const midProbe = sn.end - 2 * 60 * MIN;
+  const nightCheck = lateProbe > now + 30 * MIN;
+  const [p0, pEnd, pMid] = await Promise.all([
+    probe(from, now),
+    nightCheck ? probe(from, lateProbe) : Promise.resolve([]),
+    nightCheck && midProbe > now ? probe(from, midProbe) : Promise.resolve(null),
+  ]);
+  if (!p0.length) return missedResult();
+  // Continuous overnight service (e.g. Night Tube): both late probes still find same-night trains.
+  if (nightCheck && pEnd.length && (pMid === null || pMid.length)) return overnightResult();
+
+  // k-ary search (3 parallel probes per round) for the last probe time that still yields a
+  // same-night rail journey. Bracket shrinks 4× per round.
+  onProgress('Finding your last train');
+  let lo = now; let hi = Math.max(nightCheck && pMid && !pMid.length ? midProbe : lateProbe, now + MIN);
+  while (hi - lo > CONFIG.searchResolutionMin * MIN) {
+    const step = (hi - lo) / 4;
+    const pts = [1, 2, 3].map((k) => lo + Math.round((k * step) / MIN) * MIN);
+    const rs = await Promise.all(pts.map((t) => probe(from, t)));
+    let newLo = lo; let newHi = hi;
+    for (let k = 0; k < 3; k++) { if (rs[k].length) newLo = pts[k]; else { newHi = pts[k]; break; } }
+    if (newLo === lo && newHi === hi) break;
+    lo = newLo; hi = newHi;
+  }
+
+  // Step forward from the latest leave time found until the planner returns nothing later.
+  for (let i = 0; i < CONFIG.refineSteps; i++) {
+    const latest = latestBy(collected, 'start');
+    const before = latestBy(collected, 'firstDep').firstDep;
+    await probe(from, latest.start + MIN);
+    if (latestBy(collected, 'firstDep').firstDep <= before) break;
+  }
+
+  // Alternative departure stations (a further station can have a later last train).
+  onProgress('Comparing nearby stations');
+  await compareStations().catch((e) => notes.push(`Nearby station comparison incomplete: ${e.message}`));
+
+  onProgress('Checking line status');
+  const ranked = await rankWithStatus([...collected.values()]);
+  if (!ranked.length) return missedResult();
+  const primary = ranked[0];
+  await confirmLive(primary).catch(() => {});
+  return {
+    kind: 'last', serviceNight: sn, primary, alternatives: pickAlternatives(ranked), candidates: ranked,
+    searchedAt: Date.now(), calls, log, notes,
+  };
+
+  // ---------- helpers (closures over search state) ----------
+
+  async function compareStations() {
+    const latestDep = latestBy(collected, 'firstDep').firstDep;
+    const used = new Set([...collected.values()].map((j) => normName(j.departureStation.name)));
+    const near = (await api.nearbyStations(origin.lat, origin.lon, prefs.maxWalkM))
+      .filter((s) => !used.has(normName(s.name)))
+      .sort((a, b) => a.straightLineM - b.straightLineM)
+      .slice(0, CONFIG.maxAltStations);
+    await Promise.all(near.map(async (s) => {
+      let walk = null;
+      try { walk = await api.walkRoute(from, s.icsId, now, pace.tfl); } catch { /* fall through */ }
+      if (!walk) {
+        walk = { durationMin: Math.ceil((s.straightLineM * 1.35) / pace.mPerMin), distanceM: Math.round(s.straightLineM * 1.35), steps: [], approximate: true };
+        notes.push(`Walking route to ${s.name} unavailable; using an approximate estimate.`);
+      }
+      if (walk.distanceM > prefs.maxWalkM * 1.1) return;
+      let T = Math.max(now + walk.durationMin * MIN, latestDep - 45 * MIN);
+      for (let i = 0; i < 3; i++) {
+        const r = await probe(s.icsId, T, walk);
+        if (!r.length) break;
+        T = Math.max(...r.map((j) => j.firstDep)) + MIN;
+      }
+    }));
+  }
+
+  async function rankWithStatus(list) {
+    const withD = list.map((j) => ({ ...j, deadline: deadlineFor(j, prefs) }))
+      .filter((j) => j.deadline.latestPhysical > now)
+      .filter((j) => j.accessWalkM <= prefs.maxWalkM * 1.1 || j.origin === 'location');
+    withD.sort(compareJourneys);
+    const top = withD.slice(0, 8);
+    const lineIds = [...new Set(top.flatMap((j) => j.lines).filter((id) => id && !/^N?\d/.test(id)))];
+    let statuses = [];
+    try { statuses = await api.lineStatus(lineIds); } catch (e) { notes.push('Live line status unavailable; showing timetable data only.'); }
+    const byLine = new Map(statuses.map((s) => [s.id, s]));
+    const out = [];
+    for (const j of withD) {
+      const extra = []; let blocked = false;
+      for (const id of j.lines) {
+        const st = byLine.get(id); if (!st) continue;
+        for (const ls of st.lineStatuses || []) {
+          if (!coversJourney(ls, j)) continue;
+          const sev = ls.statusSeverity; const text = ls.reason || `${st.name}: ${ls.statusSeverityDescription}`;
+          if (BLOCKING.has(sev)) { blocked = true; extra.push({ kind: 'closure', line: st.name, text }); }
+          else if (PARTIAL.has(sev)) extra.push({ kind: 'partial', line: st.name, text });
+          else if (DELAY.has(sev)) extra.push({ kind: 'delay', line: st.name, text });
+        }
+      }
+      if (blocked) continue;
+      out.push({ ...j, warnings: dedupe([...j.warnings, ...extra]), statusCheckedAt: statuses.length ? Date.now() : 0 });
+    }
+    return out;
+  }
+
+  async function confirmLive(j) {
+    const leg = j.firstLeg;
+    if (!PREDICTABLE.has(leg.mode) || !leg.from.id || leg.dep - now > 35 * MIN) return;
+    const preds = await api.arrivals(leg.from.id);
+    const match = (preds || []).filter((p) => !leg.lineId || p.lineId === leg.lineId)
+      .find((p) => Math.abs(Date.parse(p.expectedArrival) - leg.dep) <= 3 * MIN);
+    j.live = { firstConfirmed: !!match, checkedAt: Date.now(), platform: match?.platformName || '', expected: match ? Date.parse(match.expectedArrival) : null };
+  }
+
+  function overnightResult() {
+    const next = [...collected.values()].filter((j) => j.firstDep < now + 120 * MIN)
+      .map((j) => ({ ...j, deadline: deadlineFor(j, prefs) })).filter((j) => j.deadline.latestPhysical > now)
+      .sort((a, b) => a.deadline.leave - b.deadline.leave).slice(0, 4);
+    return { kind: 'overnight', serviceNight: sn, next, searchedAt: Date.now(), calls, log, notes };
+  }
+
+  function missedResult() {
+    return { kind: 'missed', serviceNight: sn, searchedAt: Date.now(), calls, log, notes };
+  }
+}
+
+/** Night bus and mixed bus + rail options (used when no rail journey remains, or on request). */
+export async function planNightOptions({ origin, dest, prefs, now = Date.now(), api = tfl }) {
+  const pace = PACE[prefs.pace] || PACE.normal;
+  const from = `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
+  const raw = await api.journeys(from, dest.icsId, now, {
+    modes: [...CONFIG.railModes, ...CONFIG.busModes, 'walking'], walkingSpeed: pace.tfl, stepFree: prefs.stepFree, cacheMs: 30_000,
+  });
+  const sn = serviceNight(now);
+  return (raw.journeys || []).map((r) => normaliseJourney(r, { allowBus: true }))
+    .filter((j) => j && j.viable)
+    .map((j) => ({ ...j, deadline: deadlineFor(j, prefs), nextDay: j.firstDep >= sn.end }))
+    .filter((j) => j.deadline.latestPhysical > now)
+    .sort((a, b) => a.arrival - b.arrival)
+    .slice(0, 4);
+}
+
+// ---------- pure helpers (exported for tests) ----------
+
+export function compareJourneys(a, b) {
+  const d = b.deadline.leave - a.deadline.leave;
+  if (Math.abs(d) > CONFIG.similarDeadlineMin * MIN) return d;
+  if (a.changes !== b.changes) return a.changes - b.changes;
+  if (Math.abs(a.accessWalkM - b.accessWalkM) > 200) return a.accessWalkM - b.accessWalkM;
+  const ma = Math.min(a.minMarginMin, 15); const mb = Math.min(b.minMarginMin, 15);
+  if (ma !== mb) return mb - ma;
+  return totalMin(a) - totalMin(b) || d;
+}
+
+export function totalMin(j) { return (j.arrival - (j.firstDep - j.accessWalkMin * MIN)) / MIN; }
+
+export function reliability(j) {
+  const delays = j.warnings.filter((w) => w.kind === 'delay' || w.kind === 'partial').length;
+  const longWaits = j.connections.filter((c) => c.waitMin >= 20).length;
+  return Math.min(j.minMarginMin, 15) - 4 * j.changes - 3 * delays - 3 * longWaits - (j.accessWalkApprox ? 2 : 0);
+}
+
+export function pickAlternatives(ranked) {
+  // Recommended = ranked[0] (latest leave, tie-broken). "Stay out longer" = the absolute latest leave.
+  const recommended = ranked[0];
+  const stayLonger = ranked.reduce((a, b) => (b.deadline.leave > a.deadline.leave ? b : a), recommended);
+  const pool = ranked.filter((j) => j.deadline.leave >= stayLonger.deadline.leave - 60 * MIN);
+  const mostReliable = [...pool].sort((a, b) => reliability(b) - reliability(a))[0];
+  const fastest = [...pool].sort((a, b) => totalMin(a) - totalMin(b))[0];
+  const out = [{ tag: 'recommended', label: 'Recommended', j: recommended }];
+  if (stayLonger.key !== recommended.key) out.push({ tag: 'stayLonger', label: 'Stay out longer', j: stayLonger });
+  if (mostReliable && !out.some((o) => o.j.key === mostReliable.key)) out.push({ tag: 'mostReliable', label: 'Most reliable', j: mostReliable });
+  if (fastest && !out.some((o) => o.j.key === fastest.key)) out.push({ tag: 'fastest', label: 'Fastest journey', j: fastest });
+  // Explain trade-offs relative to the main recommendation.
+  const minWalk = Math.min(...out.map((o) => o.j.accessWalkM));
+  const minChanges = Math.min(...out.map((o) => o.j.changes));
+  for (const o of out) {
+    const notes = [];
+    const diff = Math.round((o.j.deadline.leave - recommended.deadline.leave) / MIN);
+    if (diff < 0) notes.push(`Leave ${-diff} min earlier than recommended.`);
+    if (diff > 0) notes.push(`${diff} min more time out than recommended.`);
+    const extraWalk = o.j.accessWalkM - minWalk;
+    if (extraWalk > 400) notes.push(`About ${Math.round(extraWalk / 10) * 10} m more walking.`);
+    if (o.j.changes > minChanges) notes.push(`${o.j.changes - minChanges} more change${o.j.changes - minChanges > 1 ? 's' : ''}.`);
+    if (o.j.minMarginMin < 2) notes.push('Tight connection.');
+    o.note = notes.join(' ');
+  }
+  return out.slice(0, 4);
+}
+
+function latestBy(map, field) { let best = null; for (const j of map.values()) if (!best || j[field] > best[field]) best = j; return best; }
+function normName(n) { return (n || '').toLowerCase().replace(/\b(underground|rail|dlr|station|elizabeth line|overground)\b/g, '').replace(/[^a-z]/g, ''); }
+function dedupe(ws) { const s = new Set(); return ws.filter((w) => { const k = w.kind + w.text; if (s.has(k)) return false; s.add(k); return true; }); }
+
+function coversJourney(ls, j) {
+  const vps = ls.validityPeriods || [];
+  if (!vps.length) return true;
+  return vps.some((v) => {
+    const f = Date.parse(v.fromDate); const t = Date.parse(v.toDate);
+    return (!Number.isFinite(f) || f <= j.arrival) && (!Number.isFinite(t) || t >= j.firstDep);
+  });
+}
