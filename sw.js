@@ -1,7 +1,7 @@
 // Service worker: caches the app shell for fast start and offline display.
 // Transport API responses are never served from this cache: a stale timetable must not look live.
 // Offline journeys come from localStorage and are always labelled "Cached".
-const VERSION = 'lastcall-v1.15.1'; // keep in step with js/version.js
+const VERSION = 'lastcall-v1.15.2'; // keep in step with js/version.js
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/version.js', 'js/status.js', 'js/go.js', 'js/push.js', 'js/config.js', 'js/time.js', 'js/tfl.js', 'js/journey-model.js', 'js/planner.js', 'js/deadline.js',
   'js/location.js', 'js/countdown.js', 'js/monitor.js', 'js/notify.js', 'js/prefs.js', 'js/share.js', 'js/ui.js', 'js/lines.js', 'js/setup.js', 'js/native.js',
@@ -26,8 +26,10 @@ self.addEventListener('install', (e) => {
     await self.skipWaiting();
   })());
 });
+// Every BG Studios app shares the brijeshgor-cpu.github.io origin and so one Cache Storage: delete only
+// LastCall's own older caches, never another app's.
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('lastcall-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // App files come only from this release's cache, so every file always matches. Nothing is written
 // back while the app runs; new files arrive only through a new release's install above.

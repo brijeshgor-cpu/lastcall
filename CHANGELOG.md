@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.15.2
+- Offline: LastCall now clears only its own older caches (`lastcall-…`) when it updates. It no longer deletes the offline copies of other BG Studios apps on the same site. Journeys, reminders and settings are untouched.
+
 ## iOS app groundwork (website unchanged, still v1.15.1)
 - `ios/` is a Capacitor iOS project that wraps the same web app. Bundle ID `io.github.brijeshgorcpu.lastcall`; app icon and launch screen are generated from `icons/` (`node scripts/ios-assets.cjs`).
 - In the iOS app, **Remind me** schedules notifications on the phone, so they arrive with the app closed and with no signal. **I'm leaving now** and Cancel remove them. Network requests use native HTTP, and no service worker is used.
