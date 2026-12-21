@@ -534,3 +534,42 @@ html.setup-open, html.ln-open { overflow: hidden; }
 .alt.fast-route .big { font-size: 28px; margin: 2px 0 8px; }
 .alt.fast-route p { font-size: 14.5px; line-height: 1.45; margin: 6px 0 0; }
 .alt.fast-route button.primary { margin-top: 14px; background: var(--accent); color: var(--accent-ink); min-height: 54px; }
+
+/* v1.11: several home stations, door walk time, Home Screen help */
+.ob-homes { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.ob-home, .home-card { background: var(--surface); border-radius: 16px; padding: 12px 14px; }
+.home-card { padding: 0 0 12px; margin-bottom: 8px; }
+.home-card .place { background: none; }
+.ob-home-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ob-home-top b { font-size: 16px; font-weight: 600; display: block; }
+.ob-home-top small { font-size: 12.5px; color: var(--muted); }
+.ob-home-top .link { font-size: 14px; color: var(--muted); }
+.ob-door, .home-card .door { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.home-card .door { padding: 0 12px; }
+.ob-door .seg, .home-card .door .seg { margin-top: 6px; }
+.ob-door .seg button, .home-card .door .seg button { font-size: 13px; padding: 0 6px; min-height: 36px; }
+.ob-res .add { color: var(--accent-text); font-size: 14px; font-weight: 600; flex: none; }
+.ob-install { margin-top: 22px; background: var(--surface); border-radius: 18px; padding: 16px; }
+.ob-install h2 { font: 600 17px var(--disp); margin: 0 0 4px; }
+.ob-install > p { font-size: 14px; color: var(--muted); line-height: 1.45; margin: 0 0 6px; }
+.ob-inst { border-top: 1px solid var(--line); }
+.ob-inst summary { cursor: pointer; padding: 12px 0; font-size: 15px; font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
+.ob-inst summary::-webkit-details-marker { display: none; }
+.ob-inst summary::after { content: "›"; color: var(--muted); transition: transform .15s; }
+.ob-inst[open] summary::after { transform: rotate(90deg); }
+.ob-inst ol { margin: 0 0 12px 20px; padding: 0; font-size: 14.5px; line-height: 1.55; }
+.ob-home .seg button, .home-card .seg button { background: var(--s2); } .ob-home .seg button[aria-pressed="true"], .home-card .seg button[aria-pressed="true"] { background: var(--accent); }
+.ob-door .seg, .home-card .door .seg { flex-wrap: nowrap; gap: 4px; }
+.ob-door .seg button, .home-card .door .seg button { flex: 1; min-width: 0; padding: 0 2px; white-space: nowrap; font-size: 12.5px; }
+.ob-intro { background: var(--surface); border-radius: 18px; padding: 14px 16px; margin-bottom: 20px; }
+.ob-intro[hidden] { display: none; }
+.ob-brand { font: 650 19px var(--disp); display: flex; align-items: center; gap: 9px; }
+.ob-tag { font-size: 14.5px; font-weight: 600; color: var(--accent-text); margin: 4px 0 6px; }
+.ob-what { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0; }
+@media (max-height: 700px) { .ob-what { font-size: 13px; } .ob-intro { padding: 12px 14px; margin-bottom: 14px; } }
+@media (max-height: 620px) {
+  .ob-intro:not([hidden]) ~ .ob-p { display: none; }
+  .ob-intro { margin-bottom: 10px; } .ob-tag { font-size: 13px; margin: 2px 0 4px; }
+  #setup .dots { margin-bottom: 14px; } #setup .ob-h { font-size: 24px; margin: 2px 0 4px; }
+  #setup .ob-in { margin-top: 10px; }
+}

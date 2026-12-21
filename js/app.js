@@ -110,12 +110,12 @@ function endSearch() {
 function renderChips() {
   const pr = P.prefs(); const seen = new Set(); const items = [];
   const home = P.homeStation();
-  if (home) { seen.add(home.icsId); items.push({ s: home, label: 'Home', home: true }); }
+  if (home) { seen.add(home.icsId); P.homes().forEach((h) => seen.add(h.station.icsId)); items.push({ s: home, label: 'Home', home: true }); }
   for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label }); } }
   for (const r of pr.recent) { if (items.length >= 3) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name), recent: true }); } }
   const box = $('#chips'); items.splice(3);
   $('#chipsWrap').hidden = false;
-  box.innerHTML = items.map((it, i) => `<button class="chip-btn${it.home ? ' home' : ''}" type="button" data-i="${i}" aria-pressed="${S.dest?.icsId === it.s.icsId}" aria-label="${esc(it.home ? `Home, ${cleanName(it.s.name)}` : cleanName(it.s.name))}">${it.home ? HOME_ICO : PIN_ICO}${esc(it.label)}</button>`).join('')
+  box.innerHTML = items.map((it, i) => `<button class="chip-btn${it.home ? ' home' : ''}" type="button" data-i="${i}" aria-pressed="${it.home ? P.isHome(S.dest?.icsId) || S.dest?.icsId === it.s.icsId : S.dest?.icsId === it.s.icsId}" aria-label="${esc(it.home ? `Home, ${P.homes().map((h) => cleanName(h.station.name)).join(' or ') || cleanName(it.s.name)}` : cleanName(it.s.name))}">${it.home ? HOME_ICO : PIN_ICO}${esc(it.label)}</button>`).join('')
     + (items.length ? '' : '<button class="chip-btn add" type="button" data-sethome>+ Set home</button>');
   box.querySelectorAll('[data-i]').forEach((b) => {
     b.onclick = () => { if (b.dataset.long) { delete b.dataset.long; return; } setDest(items[+b.dataset.i].s); $('#destList').innerHTML = ''; };
@@ -145,15 +145,17 @@ function offerHome() {
 
 // Your places: change Home, remove recents (swipe or the remove button), make a recent Home.
 function openPlacesSheet(searchHome = false) {
-  const home = P.homeStation();
-  const recents = P.prefs().recent.filter((r) => r.icsId !== home?.icsId);
+  const hs = P.homes(); const full = hs.length >= P.MAX_HOMES;
+  const recents = P.prefs().recent.filter((r) => !P.isHome(r.icsId));
   const mode = (s) => [...new Set((s.modes || []).filter((m) => m !== 'bus').map(modeShort))].join(', ');
   const placeRow = (s, i) => `<div class="swipe" data-r="${i}"><div class="place" data-row><span class="ic" aria-hidden="true">${PIN_ICO}</span><span class="tx"><b>${esc(cleanName(s.name))}</b><small>${esc(['Station', mode(s)].filter(Boolean).join(' · '))}</small></span>
-      <button class="pin" type="button" data-home="${i}">Make home</button><button class="sr-only" type="button" data-del="${i}">Remove ${esc(cleanName(s.name))}</button></div><button class="del" type="button" data-del="${i}" tabindex="-1" aria-hidden="true">Delete</button></div>`;
+      ${full ? '' : `<button class="pin" type="button" data-home="${i}">${hs.length ? 'Add to home' : 'Make home'}</button>`}<button class="sr-only" type="button" data-del="${i}">Remove ${esc(cleanName(s.name))}</button></div><button class="del" type="button" data-del="${i}" tabindex="-1" aria-hidden="true">Delete</button></div>`;
   openSheet('Your places', `
     <div class="sh-l">Home</div>
-    ${home ? `<div class="place homep"><span class="ic" aria-hidden="true">${HOME_ICO}</span><span class="tx"><b>${esc(cleanName(home.name))}</b><small>${esc(['Station', mode(home)].filter(Boolean).join(' · '))}</small></span><button class="link" type="button" id="chHome">Change</button></div>`
-      : '<button class="secondary" type="button" id="chHome" style="width:100%">Set your home station</button>'}
+    ${hs.map((h, i) => `<div class="home-card"><div class="place homep"><span class="ic" aria-hidden="true">${HOME_ICO}</span><span class="tx"><b>${esc(cleanName(h.station.name))}</b><small>${esc(['Station', mode(h.station)].filter(Boolean).join(' · '))}</small></span><button class="link" type="button" data-rmhome="${i}" aria-label="Remove ${esc(cleanName(h.station.name))} from home">Remove</button></div>
+      <div class="door"><span id="door${i}">Walk to your door</span><div class="seg" role="group" aria-labelledby="door${i}">${[2, 5, 10, 15, 20, 30].map((m) => `<button type="button" data-door="${i}" data-m="${m}" aria-pressed="${h.doorMin === m}">${m} min</button>`).join('')}</div></div></div>`).join('')}
+    ${full ? '' : `<button class="secondary" type="button" id="chHome" style="width:100%">${hs.length ? '+ Add another home station' : 'Set your home station'}</button>`}
+    ${hs.length > 1 ? '<p class="hint" style="text-align:left">LastCall checks all your home stations and picks the best each night.</p>' : ''}
     <div id="homeSearch" hidden><input class="text-in" id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Home station" aria-label="Home station"><ul class="list" id="hl"></ul></div>
     <div class="sh-l">Recent</div>
     <div class="stack" id="recList">${recents.map(placeRow).join('') || '<p class="meta">No recent places.</p>'}</div>
@@ -161,14 +163,19 @@ function openPlacesSheet(searchHome = false) {
     const refresh = () => { renderChips(); openPlacesSheet(); };
     const hs = b.querySelector('#homeSearch'); const hq = b.querySelector('#hq'); const hl = b.querySelector('#hl');
     const showSearch = () => { hs.hidden = false; sheet.classList.add('full'); hq.focus(); };
-    b.querySelector('#chHome').onclick = showSearch;
+    const ch = b.querySelector('#chHome'); if (ch) ch.onclick = showSearch;
+    b.querySelectorAll('[data-rmhome]').forEach((x) => { x.onclick = () => { P.setHomes(hs.filter((_, i) => i !== +x.dataset.rmhome)); refresh(); }; });
+    b.querySelectorAll('[data-door]').forEach((x) => { x.onclick = () => {
+      P.setHomes(hs.map((h, i) => (i === +x.dataset.door ? { ...h, doorMin: +x.dataset.m } : h)));
+      x.parentElement.querySelectorAll('button').forEach((y) => y.setAttribute('aria-pressed', String(y === x)));
+    }; });
     let t = 0;
     hq.oninput = () => { clearTimeout(t); const v = hq.value.trim(); if (v.length < 2) { hl.innerHTML = ''; return; } t = setTimeout(async () => {
       try { const res = await api.searchStations(v); hl.innerHTML = res.length ? res.map((x) => stationLi(x)).join('') : '<li class="group">No matching London stations</li>';
-        hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.setHome(x); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
+        hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.addHome(x, 5); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
       } catch (e) { hl.innerHTML = `<li class="group">${esc(errorText(e))}</li>`; }
     }, 250); };
-    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.setHome(recents[+x.dataset.home]); P.setPref('homeOffered', true); refresh(); }; });
+    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.addHome(recents[+x.dataset.home], 5); P.setPref('homeOffered', true); refresh(); }; });
     b.querySelectorAll('[data-del]').forEach((x) => { x.onclick = () => { P.removeRecent(recents[+x.dataset.del].icsId); refresh(); }; });
     const clr = b.querySelector('#clrRec'); if (clr) clr.onclick = () => { P.clearRecents(); refresh(); };
     b.querySelectorAll('.swipe').forEach(swipeRow);
@@ -454,12 +461,15 @@ async function plan({ initial = false, reason = null } = {}) {
   S.lastReplan = now();
   if (initial) loading('Checking services');
   try {
-    const args = { origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api, onProgress: (t) => initial && loading(t) };
-    let result; let tooLate = null;
-    if (S.leaveAt) {
-      result = await planAtTime({ ...args, at: Math.max(S.leaveAt.at, now()) });
-      if (result.kind === 'tooLate') { tooLate = result; result = await planLastJourney(args); }
-    } else result = await planLastJourney(args);
+    // Home can be several stations: plan to each and keep the best (see pickHome).
+    const targets = homeTargets(S.dest);
+    const outs = await Promise.all(targets.map((h) => planOne(h.station, initial).then((o) => ({ ...o, doorMin: h.doorMin }), (e) => ({ error: e, dest: h.station, doorMin: h.doorMin }))));
+    const ok = outs.filter((o) => !o.error);
+    if (!ok.length) throw outs[0].error;
+    const best = targets.length > 1 ? pickHome(ok) : ok[0];
+    let { result } = best; const { tooLate } = best;
+    if (targets.length > 1) { S.dest = best.dest; $('#destInput').value = cleanName(best.dest.name); result = { ...result, notes: [...(result.notes || []), ...homeNotes(best, outs)] }; }
+    else if (best.doorMin && (result.kind === 'last' || result.kind === 'at')) result = { ...result, notes: [...(result.notes || []), ...homeNotes(best, [])] };
     S.result = result; S.cached = false; S.statusAt = Date.now();
     if (result.kind === 'last' || result.kind === 'at') {
       const j = pickPrimary();
@@ -477,6 +487,55 @@ async function plan({ initial = false, reason = null } = {}) {
     else if (initial) { showView('home'); $('#homeNote').textContent = errorText(e) + (noSignal ? ' No saved plan for this destination can still be used.' : ''); }
     else banner(`Could not refresh: ${errorText(e)} Showing the last verified journey.`);
   } finally { loading(false); updateDataStatus(); }
+}
+
+// The stations to plan to: all your home stations when the destination is one of them.
+function homeTargets(dest) {
+  const hs = P.homes();
+  if (hs.length > 1 && hs.some((h) => h.station.icsId === dest.icsId)) return hs;
+  return [{ station: dest, doorMin: hs.find((h) => h.station.icsId === dest.icsId)?.doorMin || 0 }];
+}
+async function planOne(dest, initial) {
+  const args = { origin: S.origin, dest, prefs: P.effectivePrefs(dest), now: now(), api, onProgress: (t) => initial && loading(t) };
+  let result; let tooLate = null;
+  if (S.leaveAt) {
+    result = await planAtTime({ ...args, at: Math.max(S.leaveAt.at, now()) });
+    if (result.kind === 'tooLate') { tooLate = result; result = await planLastJourney(args); }
+  } else result = await planLastJourney(args);
+  return { dest, result, tooLate };
+}
+const doorAt = (o) => o.result.primary.arrival + (o.doorMin || 0) * MIN_MS;
+/**
+ * Best home station. Trains all night beats a deadline; then for a set leave time, the earliest
+ * arrival at your door; for the last train, the latest leave time (within 5 min, the earlier door arrival).
+ */
+function pickHome(outs) {
+  const night = outs.find((o) => o.result.kind === 'overnight'); if (night) return night;
+  const at = outs.filter((o) => o.result.kind === 'at');
+  if (at.length) return at.sort((a, b) => doorAt(a) - doorAt(b))[0];
+  const last = outs.filter((o) => o.result.kind === 'last');
+  if (last.length) {
+    return last.sort((a, b) => {
+      const d = b.result.primary.deadline.leave - a.result.primary.deadline.leave;
+      return Math.abs(d) <= 5 * MIN_MS ? doorAt(a) - doorAt(b) : d;
+    })[0];
+  }
+  return outs[0];
+}
+function homeNotes(best, outs) {
+  const name = (d) => cleanName(d.name); const notes = [];
+  const j = best.result.primary;
+  if (j && best.doorMin) notes.push(`Home about ${fmtTime(doorAt(best))} (${best.doorMin} min walk from ${name(best.dest)}).`);
+  for (const o of outs) {
+    if (o === best || o.dest.icsId === best.dest.icsId) continue;
+    const r = o.result; const oj = r?.primary;
+    if (o.error) notes.push(`${name(o.dest)}: couldn't check right now.`);
+    else if (r.kind === 'overnight') notes.push(`${name(o.dest)}: trains run all night.`);
+    else if (oj && (r.kind === 'last' || r.kind === 'at')) notes.push(`${name(o.dest)}: ${r.kind === 'at' ? 'leave at' : 'leave by'} ${fmtTime(oj.deadline.leave)}${o.doorMin ? `, home about ${fmtTime(doorAt(o))}` : `, arrive ${fmtTime(oj.arrival)}`}.`);
+    else notes.push(`${name(o.dest)}: no train tonight from here.`);
+  }
+  if (outs.length > 1) notes.unshift(`Best of your home stations tonight: ${name(best.dest)}.`);
+  return notes.length ? [notes.join(' ')] : [];
 }
 
 function pickPrimary() {

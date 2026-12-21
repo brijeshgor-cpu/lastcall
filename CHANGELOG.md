@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.11.0 — 2026-12-21
+
+### Added — more than one home station
+- Home can be up to 3 stations (e.g. Canons Park and Edgware), each with your walk time from the station to your door. Set them in first-run setup or in Your places.
+- One "Find my last train" plans to every home station and counts down to the one that lets you leave latest (if two are within 5 min, the one that gets you to your door sooner). With a set leave time, it picks the one that gets you to your door first. Trains all night on any of them beats a deadline.
+- The journey screen says which station was picked, when you'll be home, and what the others would need (e.g. "Canons Park: leave by 00:08, home about 01:15").
+- Lines at all your home stations are pre-picked in setup.
+
+### Added — setup
+- Page 1 starts with a short summary of what LastCall does.
+- The last page explains how to add LastCall to your Home Screen, with steps for iPhone (Safari) and Android (Chrome); your phone's steps are open first. Hidden when LastCall is already installed.
+
 ## v1.10.0 — 2026-12-21
 
 ### Added — "Your quicker route ends soon"

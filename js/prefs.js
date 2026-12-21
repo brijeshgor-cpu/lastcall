@@ -8,6 +8,7 @@ export const DEFAULTS = {
   favLines: [],     // TfL line ids pinned to the home-screen status section
   saved: [],        // [{ label, station: {id, icsId, name, modes, zone}, bufferMin?, pace?, stepFree? , isDefault }]
   recent: [],       // last 5 stations
+  homes: [],        // up to 3 home stations: [{ station, doorMin }] (doorMin = walk from the station to your door)
   onboarded: false, // first-run setup done (or skipped)
   homeOffered: true, // existing users get one offer to make their most recent place Home
 };
@@ -26,6 +27,8 @@ function load() {
       stored.maxWalkMin = [5, 10, 15, 20, 30].reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
       delete stored.maxWalkM;
     }
+    // v1.11: Home can be several stations. Older installs had one saved "Home".
+    if (!Array.isArray(stored.homes)) { const h = (stored.saved || []).find((x) => x.label === 'Home'); stored.homes = h ? [{ station: h.station, doorMin: 0 }] : []; }
     return { ...DEFAULTS, ...stored };
   } catch { return { ...DEFAULTS }; }
 }
@@ -39,6 +42,7 @@ export function addRecent(station) {
   state.recent = [station, ...state.recent.filter((s) => s.icsId !== station.icsId)].slice(0, 5); save();
 }
 export function saveDestination(label, station, makeDefault, extra = {}) {
+  if (label === 'Home') { setHome(station); return; }
   let saved = state.saved.filter((s) => s.label !== label);
   if (makeDefault) saved = saved.map((s) => ({ ...s, isDefault: false }));
   saved.push({ label, station, isDefault: !!makeDefault || saved.length === 0, ...extra });
@@ -46,9 +50,23 @@ export function saveDestination(label, station, makeDefault, extra = {}) {
 }
 export function removeRecent(icsId) { state.recent = state.recent.filter((s) => s.icsId !== icsId); save(); }
 export function clearRecents() { state.recent = []; save(); }
-export function homeStation() { return (state.saved.find((s) => s.label === 'Home') || state.saved.find((s) => s.isDefault))?.station || null; }
-export function setHome(station) { saveDestination('Home', station, true); }
-export function removeDestination(label) { state.saved = state.saved.filter((s) => s.label !== label); save(); }
+export const MAX_HOMES = 3;
+export function homeStation() { return state.homes[0]?.station || state.saved.find((s) => s.isDefault)?.station || null; }
+export const homes = () => state.homes;
+export const isHome = (icsId) => state.homes.some((h) => h.station.icsId === icsId);
+/** Replace the home stations (the first is the main one, kept as the saved "Home" destination). */
+export function setHomes(list) {
+  const seen = new Set();
+  state.homes = list.filter((h) => h?.station && !seen.has(h.station.icsId) && seen.add(h.station.icsId)).slice(0, MAX_HOMES)
+    .map((h) => ({ station: h.station, doorMin: Math.max(0, Math.min(60, Math.round(h.doorMin || 0))) }));
+  let saved = state.saved.filter((x) => x.label !== 'Home');
+  if (state.homes[0]) { saved = saved.map((x) => ({ ...x, isDefault: false })); saved.push({ label: 'Home', station: state.homes[0].station, isDefault: true }); }
+  state.saved = saved; save();
+}
+/** Make a station your only home (or the main one, keeping the others). */
+export function setHome(station) { setHomes([{ station, doorMin: state.homes.find((h) => h.station.icsId === station.icsId)?.doorMin || 0 }, ...state.homes.filter((h) => h.station.icsId !== station.icsId)]); }
+export function addHome(station, doorMin = 0) { if (!isHome(station.icsId)) setHomes([...state.homes, { station, doorMin }]); }
+export function removeDestination(label) { if (label === 'Home') { setHomes([]); return; } state.saved = state.saved.filter((s) => s.label !== label); save(); }
 
 /** Preferences effective for a destination (a saved destination may override buffer/pace/step-free). */
 export function effectivePrefs(dest) {
