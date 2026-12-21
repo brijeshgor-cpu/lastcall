@@ -145,11 +145,16 @@ export async function findPlaces(text) {
     // TfL prefixes many places with their borough: "Royal Borough of Kensington and Chelsea, Citadines South Kensington".
     const parts = full.split(', ');
     const area = parts.length > 1 ? parts[0] : '';
-    return { name: full, title: parts.length > 1 ? parts.slice(1).join(', ') : full, area, lat: o.place?.lat, lon: o.place?.lon, type: placeKind(o.place?.placeType), quality: o.matchQuality };
+    const modes = o.place?.modes || [];
+    const rail = modes.filter((m) => RAIL_MODES.includes(m));
+    const kind = o.place?.placeType !== 'StopPoint' ? 'place' : rail.length ? 'rail' : modes.includes('bus') ? 'bus' : 'stop';
+    return { name: full, title: parts.length > 1 ? parts.slice(1).join(', ') : full, area, lat: o.place?.lat, lon: o.place?.lon, kind, modes: rail, type: kind === 'bus' ? 'Bus stop' : placeKind(o.place?.placeType), quality: o.matchQuality };
   }).filter((p) => Number.isFinite(p.lat));
-  return out.slice(0, 8);
+  // Train stations first (TfL often lists hotels and bus stops above the station you meant); otherwise keep TfL's order.
+  return out.map((p, i) => [p, i]).sort((a, b) => (b[0].kind === 'rail') - (a[0].kind === 'rail') || a[1] - b[1]).map(([p]) => p).slice(0, 8);
 }
 
+const RAIL_MODES = ['tube', 'overground', 'elizabeth-line', 'dlr', 'tram', 'national-rail'];
 function placeKind(t) {
   return ({ StopPoint: 'Station or stop', PointOfInterest: 'Place', Address: 'Address', Postcode: 'Postcode', Street: 'Street', Locality: 'Area' })[t] || '';
 }

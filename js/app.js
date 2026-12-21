@@ -210,6 +210,15 @@ function stationLi(s, sub) {
 function bindStationLis(list, stations) {
   list.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const s = stations.find((x) => x.icsId === li.dataset.id); if (s) { setDest(s); list.innerHTML = ''; } }; });
 }
+const TRAIN_ICO = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="13" rx="3"/><path d="M5 10h14M9 20l-2 2M15 20l2 2M8 16l-1 4h10l-1-4"/><circle cx="9" cy="13" r=".6"/><circle cx="15" cy="13" r=".6"/></svg>';
+const BUS_ICO = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17V7a2 2 0 0 1 2-2h12.5a2 2 0 0 1 1.8 1.1L21 10v7h-2"/><path d="M15 17H9"/><path d="M3 11h18M8 5v6M13 5v6"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>';
+/** A "Where are you?" result: train stations get a train icon and their networks so they stand out. */
+function placeLi(p, i) {
+  const ico = p.kind === 'rail' ? TRAIN_ICO : p.kind === 'bus' ? BUS_ICO : PIN_ICO;
+  const tags = p.kind === 'rail' ? [...new Set(p.modes.map(modeShort))].map((m) => `<span class="chip rail">${esc(m)}</span>`).join(' ') : p.type ? `<span class="chip">${esc(p.type)}</span>` : '';
+  const what = p.kind === 'rail' ? `Station: ${[...new Set(p.modes.map(modeShort))].join(', ')}` : p.type;
+  return `<li data-i="${i}" class="pl ${p.kind || ''}" aria-label="${esc(`${p.title || p.name}${p.area ? `, ${p.area}` : ''}${what ? `. ${what}` : ''}`)}"><span class="pl-ic" aria-hidden="true">${ico}</span><span class="pl-tx"><span>${esc(p.title || p.name)}</span>${p.area ? `<div class="sub">${esc(p.area)}</div>` : ''}</span><span class="pl-tags">${tags}</span></li>`;
+}
 function modeShort(m) { return ({ tube: 'Tube', overground: 'Overground', 'elizabeth-line': 'Elizabeth', dlr: 'DLR', tram: 'Tram', 'national-rail': 'Rail' })[m] || m; }
 
 function setDest(s) {
@@ -958,7 +967,7 @@ function openLocationSheet() {
     q.oninput = (e) => { clearTimeout(t); const v = e.target.value.trim(); if (v.length < 3) { ul.innerHTML = ''; return; } t = setTimeout(async () => {
       try {
         const res = await api.findPlaces(v);
-        ul.innerHTML = res.length ? res.map((p, i) => `<li data-i="${i}"><span><span>${esc(p.title || p.name)}</span>${p.area ? `<div class="sub">${esc(p.area)}</div>` : ''}</span>${p.type ? `<span class="chip">${esc(p.type)}</span>` : ''}</li>`).join('') : '<li class="group">No places found in London</li>';
+        ul.innerHTML = res.length ? res.map((p, i) => placeLi(p, i)).join('') : '<li class="group">No places found in London</li>';
         ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { const p = res[+li.dataset.i]; setOrigin({ lat: p.lat, lon: p.lon, label: p.title || p.name, source: 'manual', at: now() }); sheet.close(); }; });
       } catch (err) { ul.innerHTML = `<li class="group">${esc(errorText(err))}</li>`; }
     }, 350); };

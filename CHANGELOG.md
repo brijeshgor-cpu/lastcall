@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.15.1
+- "Where are you?" search: train stations now show a green train icon, a bold name and their networks (Tube, Overground, Elizabeth, DLR, Tram, Rail). Bus stops show a bus icon and "Bus stop"; other places show a pin.
+- Train stations are listed first; otherwise TfL's order is kept.
+
 ## v1.15.0
 - The journey screen has two clear choices: **Remind me** and **I'm leaving now**.
 - **Remind me** books the alerts (15, 5 and 0 min before leave-by) for this plan only. The button then shows "Reminders on"; tap it to change the times or turn them off. Planning a new journey starts with no reminders.

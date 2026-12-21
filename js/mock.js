@@ -97,6 +97,10 @@ export function mockApi(net = makeMockNetwork()) {
     async searchStations(q) {
       return [{ id: 'HUBHOH', icsId: '1000101', name: 'Harrow-on-the-Hill', modes: ['tube', 'national-rail'], zone: '5' }].filter((s) => s.name.toLowerCase().includes(q.toLowerCase()));
     },
-    async findPlaces(q) { return [{ name: `${q} (mock)`, lat: 51.5129, lon: -0.1243 }]; },
+    async findPlaces(q) { return [
+      { name: `${q} Bus Station (mock)`, lat: 51.5129, lon: -0.1243, kind: 'bus', modes: [], type: 'Bus stop', area: 'Mock' },
+      { name: `${q} Station (mock)`, lat: 51.5129, lon: -0.1243, kind: 'rail', modes: ['tube'], type: 'Station or stop', area: 'Mock' },
+      { name: `${q} (mock)`, lat: 51.5129, lon: -0.1243, kind: 'place', modes: [], type: 'Place' },
+    ].sort((a, b) => (b.kind === 'rail') - (a.kind === 'rail')); },
   };
 }

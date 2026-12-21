@@ -594,3 +594,12 @@ html.setup-open, html.ln-open { overflow: hidden; }
 .dock .primary, .dock .remind { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dock .sm { display: none; }
 @media (max-width: 379px) { .dock .lg { display: none; } .dock .sm { display: inline; } }
+/* v1.15.1: station icons in "Where are you?" results */
+li.pl { align-items: center; gap: 12px; }
+li.pl .pl-ic { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--s2); color: var(--muted); }
+li.pl .pl-ic .i { width: 20px; height: 20px; }
+li.pl.rail .pl-ic { background: var(--accent); color: #fff; }
+li.pl.rail .pl-tx > span:first-child { font-weight: 600; }
+li.pl .pl-tx { flex: 1; min-width: 0; }
+li.pl .pl-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 45%; }
+.chip.rail { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--text); }
