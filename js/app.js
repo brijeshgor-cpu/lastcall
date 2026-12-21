@@ -32,6 +32,8 @@ if (MOCK) {
 }
 const now = () => Date.now() + clockOffset;
 
+const MIN_MS = 60_000;
+
 // ---------- state ----------
 const S = { leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
@@ -52,8 +54,8 @@ async function init() {
   if (pre) setDest(pre);
   renderChips();
   if (!navigator.onLine) {
-    const c = P.cachedResult();
-    if (c?.result?.primary) { S.dest = c.dest; S.result = c.result; S.cached = true; showJourney(pickPrimary()); return; }
+    const c = P.cachedResult(def?.station?.icsId || pre?.icsId) || P.cachedResult();
+    if (c) { showSaved(c); return; }
   }
   // Returning user: saved home + location already permitted → plan immediately.
   if (def && (MOCK || (await permissionState()) === 'granted')) findLastTrain();
@@ -192,8 +194,11 @@ function openWhenSheet() {
 
 // ---------- line status ----------
 async function refreshStatus() {
-  try { S.lineStatus = await fetchStatus(api); S.lineStatusError = null; }
-  catch (e) { S.lineStatusError = errorText(e); }
+  try { S.lineStatus = await fetchStatus(api); S.lineStatusError = null; if (!MOCK) P.cacheStatus(S.lineStatus); }
+  catch (e) {
+    S.lineStatusError = errorText(e);
+    if (!S.lineStatus && !MOCK) { const c = P.cachedStatus(); if (c && Date.now() - c.at < 12 * 3600_000) S.lineStatus = { ...c, saved: true }; }
+  }
   renderStatus();
   if (sheet.open && sheet.dataset.kind === 'status') renderStatusSheet();
 }
@@ -222,11 +227,11 @@ function renderStatus() {
   if (favs.length) {
     html = st.lines.filter((l) => favs.includes(l.id)).map(statusTile).join('');
     const other = issues.filter((l) => !favs.includes(l.id)).length;
-    meta.textContent = `${other ? `${other} other line${other > 1 ? 's have' : ' has'} problems` : allClosed ? 'Most lines have closed for the night' : 'Every other line: good service'} · updated ${fmtTime(st.at)}${S.lineStatusError ? ' (refresh failed)' : ''}`;
+    meta.textContent = `${other ? `${other} other line${other > 1 ? 's have' : ' has'} problems` : allClosed ? 'Most lines have closed for the night' : 'Every other line: good service'} · ${st.saved || S.lineStatusError ? `saved ${fmtTime(st.at)}, not live` : `updated ${fmtTime(st.at)}`}`;
   } else {
     html = issues.length ? issues.map(statusTile).join('')
       : `<div class="tile-empty ${allClosed ? '' : 'ok'}">${allClosed ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</div>`;
-    meta.textContent = `Star lines in All lines to pin them here · updated ${fmtTime(st.at)}`;
+    meta.textContent = `Star lines in All lines to pin them here · ${st.saved || S.lineStatusError ? `saved ${fmtTime(st.at)}, not live` : `updated ${fmtTime(st.at)}`}`;
   }
   list.innerHTML = html;
   list.querySelectorAll('[data-line]').forEach((b) => { b.onclick = openStatusSheet; });
@@ -257,6 +262,29 @@ function renderStatusSheet() {
   });
 }
 
+// ---------- saved plans (poor or no signal) ----------
+function showSaved(c, err = null) {
+  S.dest = c.dest; setDest(c.dest); S.result = c.result; S.cached = true;
+  if (c.origin && !S.origin) S.origin = { ...c.origin, source: 'manual', at: c.savedAt, fromSaved: true };
+  if (c.leaveAt && c.leaveAt.at > now()) { S.leaveAt = c.leaveAt; renderWhen(); }
+  showJourney(pickPrimary());
+  const where = c.origin?.label && c.origin.label !== 'Current location' ? ` from ${c.origin.label}` : '';
+  banner(`${err ? 'No connection right now. ' : 'You’re offline. '}Showing the plan saved at ${fmtTime(c.savedAt)}${where}. It isn’t live, so check station displays. LastCall will update it when you’re back online.`);
+}
+// Retry a saved plan as soon as the connection returns, and every minute while it's on screen.
+async function retrySaved() {
+  if (!S.cached || !S.dest || S.retrying || !navigator.onLine || S.view === 'home') return;
+  S.retrying = true;
+  try {
+    // The saved plan's location may be out of date: use where you are now if location is allowed.
+    if (S.origin?.fromSaved && !MOCK && (await permissionState()) === 'granted') { const old = S.origin; S.origin = null; try { await ensureOrigin(); } catch { S.origin = old; } }
+    await plan({ reason: null });
+    if (!S.cached) banner('Back online. Your plan is live again.', '', 4000);
+  } finally { S.retrying = false; }
+}
+window.addEventListener('online', retrySaved);
+setInterval(() => { if (!document.hidden) retrySaved(); }, 60_000);
+
 // ---------- planning ----------
 async function findLastTrain() {
   if (!S.dest) { $('#homeNote').textContent = 'Choose a destination station first.'; return; }
@@ -281,7 +309,7 @@ async function plan({ initial = false, reason = null } = {}) {
     S.result = result; S.cached = false; S.statusAt = Date.now();
     if (result.kind === 'last' || result.kind === 'at') {
       const j = pickPrimary();
-      P.cacheResult({ dest: S.dest, result: { ...result, candidates: result.candidates.slice(0, 6) } });
+      if (!MOCK) P.cacheResult({ dest: S.dest, leaveAt: S.leaveAt, origin: S.origin && { lat: S.origin.lat, lon: S.origin.lon, label: S.origin.label }, result: { ...result, candidates: result.candidates.slice(0, 6) } });
       let msg = !initial && prev ? explainChange(prev, j, reason, result.candidates) : null;
       if (tooLate) msg = `No train gets you home if you leave at ${fmtTime(tooLate.at)}${tooLate.blocked ? ' (lines on the route are closed or suspended)' : ''}. Here's your last train instead: leave by ${fmtTime(j.deadline.leave)}.`;
       showJourney(j, msg);
@@ -289,7 +317,10 @@ async function plan({ initial = false, reason = null } = {}) {
     } else if (result.kind === 'overnight') showOvernight(result);
     else showMissed(result, prev, tooLate);
   } catch (e) {
-    if (initial) { showView('home'); $('#homeNote').textContent = errorText(e); }
+    const noSignal = ['offline', 'network', 'timeout'].includes(e?.kind);
+    const saved = noSignal && P.cachedResult(S.dest?.icsId, now());
+    if (initial && saved) showSaved(saved, e);
+    else if (initial) { showView('home'); $('#homeNote').textContent = errorText(e) + (noSignal ? ' No saved plan for this destination can still be used.' : ''); }
     else banner(`Could not refresh: ${errorText(e)} Showing the last verified journey.`);
   } finally { loading(false); updateDataStatus(); }
 }
@@ -353,7 +384,7 @@ function renderMeta() {
   const r = S.result; const sn = r.serviceNight; const j = S.journey;
   const ctx = [sn.bankHoliday && `${sn.bankHoliday} timetable`, sn.isFriOrSatNight && 'Friday/Saturday night — Night Tube runs on some lines'].filter(Boolean).join(' · ');
   const live = j.live.firstConfirmed ? `First train confirmed in live departures at ${fmtTime(j.live.checkedAt)}.` : 'Times are from the TfL timetable; live confirmation appears about 30 minutes before departure where TfL provides predictions.';
-  $('#meta').innerHTML = `${S.cached ? '<strong>Cached journey — not live.</strong> ' : ''}Last verified ${fmtTime(r.searchedAt)}${S.statusAt ? ` · line status ${fmtTime(S.statusAt)}` : ''}. ${esc(live)} ${ctx ? esc(ctx) + '.' : ''} Connections are not guaranteed.`;
+  $('#meta').innerHTML = `${S.cached ? `<strong>Saved plan from ${fmtTime(r.searchedAt)}, not live.</strong> ` : ''}Last verified ${fmtTime(r.searchedAt)}${S.statusAt ? ` · line status ${fmtTime(S.statusAt)}` : ''}. ${esc(live)} ${ctx ? esc(ctx) + '.' : ''} Connections are not guaranteed.`;
 }
 
 function tick(t) {
@@ -361,7 +392,7 @@ function tick(t) {
   const st = statusAt(now(), j.deadline);
   const hero = $('#hero'); hero.dataset.tone = st.tone;
   const atMode = j.deadline.latestLeave != null;
-  const big = (ms) => { const f = fmtLeft(ms); return `${esc(f.num)}${f.unit ? `<small>${f.unit}</small>` : ''}`; };
+  const big = (ms) => { const f = fmtLeft(ms); $('#count').dataset.len = f.num.length > 6 ? 'long' : f.num.length > 4 ? 'mid' : ''; return `${esc(f.num)}${f.unit ? `<small>${f.unit}</small>` : ''}`; };
   let frac;
   if (st.id === 'atRisk') {
     $('#heroLabel').textContent = 'Spare to still make it';
@@ -392,8 +423,6 @@ function tick(t) {
   if (fired) banner(fired, '', 6000);
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
 }
-
-const MIN_MS = 60_000;
 
 // ---------- background alerts ----------
 // Background alerts are on by default. Browsers only show the permission prompt from a tap, so the
@@ -448,7 +477,7 @@ function goTick() {
   if (!S.going || !S.journey) return;
   const g = goHtml(S.journey, now(), S.goLive, S.goStart || now());
   $('#goHero').dataset.tone = g.tone;
-  $('#goCount').innerHTML = `${esc(g.num)}${g.unit ? `<small>${g.unit}</small>` : ''}`; $('#goAdvice').textContent = g.advice;
+  $('#goCount').dataset.len = g.num.length > 6 ? 'long' : ''; $('#goCount').innerHTML = `${esc(g.num)}${g.unit ? `<small>${g.unit}</small>` : ''}`; $('#goAdvice').textContent = g.advice;
   $('#goBar').style.width = `${Math.round(g.progress * 100)}%`; $('#goFrom').textContent = g.fromLabel; $('#goTo').textContent = g.toLabel;
   if ($('#goNext').dataset.h !== g.next) { $('#goNext').innerHTML = g.next; $('#goNext').dataset.h = g.next; }
   const stepsHtml = g.steps; const ol = $('#goSteps');
@@ -676,11 +705,22 @@ function updateDataStatus() {
   let text = '';
   if (MOCK) text = 'Mock data';
   else if (!navigator.onLine) text = 'Offline';
-  else if (S.cached) text = 'Cached';
+  else if (S.cached) text = 'Saved plan';
   else if (tfl.stats.lastError === 'rate') text = 'Rate limited';
   else if (S.result && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs) text = 'Data may be out of date';
   pill.hidden = !text; pill.textContent = text;
-  pill.onclick = () => banner(text === 'Offline' ? 'You are offline. Any journey shown is cached and not live.' : text === 'Cached' ? 'This journey was calculated earlier and is not live. Refresh when online.' : text);
+  pill.onclick = () => banner(text === 'Offline' ? 'You are offline. Any journey shown is cached and not live.' : text === 'Saved plan' ? 'This plan was saved earlier and is not live. LastCall updates it automatically when you are back online.' : text);
 }
 function applyTheme() { const t = P.prefs().theme; document.documentElement.dataset.theme = t === 'auto' ? '' : t; if (t === 'auto') delete document.documentElement.dataset.theme; }
-function registerSW() { if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {}); }
+function registerSW() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  // The app opens from its stored copy, so a new version takes over in the background.
+  // Switch to it straight away on the home screen; mid-journey, say so rather than interrupt.
+  const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    if (S.view === 'home' && !sheet.open) { reloaded = true; location.reload(); }
+    else banner('A new version of LastCall is ready. It will load next time you open the app.', '', 8000);
+  });
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+}

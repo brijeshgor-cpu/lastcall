@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.7 — 2026-12-21
+
+### Works with weak or no signal
+- **Saved plans:** the latest plan for each of your last 6 destinations is kept on the phone, with its walking directions, timeline and chosen leave time.
+- **Opening the app offline** shows the saved plan for your default or most recent destination, labelled "Saved plan", with when and where it was made.
+- **Patchy signal** (the phone says online but TfL can't be reached, e.g. Underground or crowded venues): if a search fails, LastCall falls back to the saved plan for that destination instead of showing an error.
+- A saved plan is only used while its train can still be caught. Older plans are never shown as current.
+- **Reconnecting:** when the connection returns, and every minute while a saved plan is on screen, LastCall refreshes it from your current location and says "Back online".
+- **Line status** is saved too. Offline, the home screen shows the last status, marked "saved HH:MM, not live", for up to 12 hours.
+- **Instant start:** the app now opens from its stored copy straight away, instead of waiting for the network first, and refreshes in the background. A new version switches over at once on the home screen. Mid-journey it shows "A new version is ready" rather than interrupting.
+- App icons are stored for offline use too.
+
+### Fixed
+- Opening the app offline with a saved plan hit a script error ("MIN_MS before initialization"), so the offline banner was missing.
+- Countdowns of 10 hours or more ran outside the ring. Long countdowns now use a smaller font.
+
 ## v1.6 — 2026-12-21
 
 ### Phone compatibility (iPhone and Android)

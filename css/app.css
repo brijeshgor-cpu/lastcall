@@ -147,6 +147,9 @@ h1, h2, h3, p { margin: 0; }
 .ring-in { text-align: center; padding: 0 18px; }
 .ring-lb { font-size: 13px; color: var(--muted); }
 .ring-big { font: 600 clamp(42px, 14vw, 54px)/1.05 var(--disp); letter-spacing: -.03em; margin: 6px 0 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ring-big[data-len="mid"] { font-size: clamp(38px, 12vw, 46px); }
+.ring-big[data-len="long"] { font-size: clamp(30px, 9.5vw, 38px); }
+.go-big[data-len="long"] { font-size: clamp(44px, 14vw, 56px); }
 .ring-big small { font-size: .42em; font-weight: 500; letter-spacing: 0; margin-left: 3px; color: var(--muted); }
 .hero[data-tone="warn"] .ring-big, .hero[data-tone="alert"] .ring-big { color: var(--tone); }
 .ring-sub { font-size: 15px; color: var(--tone); font-weight: 500; }

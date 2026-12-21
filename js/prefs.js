@@ -47,6 +47,22 @@ export function effectivePrefs(dest) {
   return { ...state, bufferMin: s.bufferMin ?? state.bufferMin, pace: s.pace ?? state.pace, stepFree: s.stepFree ?? state.stepFree };
 }
 
-// Last result cache for offline display (always shown labelled as cached).
-export function cacheResult(r) { try { localStorage.setItem('lc.last', JSON.stringify(r)); } catch { /* ignore */ } }
-export function cachedResult() { try { return JSON.parse(localStorage.getItem('lc.last') || 'null'); } catch { return null; } }
+// Saved plans for poor or no signal (always shown labelled "Saved", never as live).
+// One per destination, the 6 most recent. Each is still checked against the clock before use.
+const PLANS = 'lc.plans';
+const readPlans = () => { try { return JSON.parse(localStorage.getItem(PLANS) || '[]'); } catch { return []; } };
+export function cacheResult(r) {
+  const entry = { ...r, savedAt: Date.now() };
+  const list = [entry, ...readPlans().filter((p) => p.dest?.icsId !== r.dest?.icsId)].slice(0, 6);
+  try { localStorage.setItem(PLANS, JSON.stringify(list)); } catch { try { localStorage.setItem(PLANS, JSON.stringify([entry])); } catch { /* storage full */ } }
+}
+/** The saved plan for a destination (or the most recent one), if its journey can still be made. */
+export function cachedResult(icsId = null, now = Date.now()) {
+  const list = readPlans();
+  const p = icsId ? list.find((x) => x.dest?.icsId === icsId) : list[0];
+  const j = p?.result?.primary;
+  if (!j || !(j.deadline?.latestPhysical > now)) return null;
+  return p;
+}
+export function cacheStatus(st) { try { localStorage.setItem('lc.status', JSON.stringify(st)); } catch { /* ignore */ } }
+export function cachedStatus() { try { return JSON.parse(localStorage.getItem('lc.status') || 'null'); } catch { return null; } }
