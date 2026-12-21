@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>LastCall iPhone widget — mockup</title>
+<style>
+  :root { --acc: #7ED3B6; --warn: #F2B84B; --alert: #FF6B5E; --muted: #8A93A3; --w-bg: #0A0E15; --w-surf: #161D28; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #E9E7E1; font-family: -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif; color: #12161D; padding: 36px 40px 40px; width: 1420px; }
+  h1 { font: 650 28px/1.2 -apple-system, "Inter", sans-serif; letter-spacing: -.02em; }
+  .sub { color: #5B6270; font-size: 15px; margin: 6px 0 26px; }
+  .row { display: flex; gap: 34px; align-items: flex-start; }
+  .col { width: 393px; }
+  .cap { font-size: 14px; font-weight: 600; margin: 14px 4px 3px; }
+  .cap-s { font-size: 13px; color: #5B6270; margin: 0 4px; line-height: 1.45; }
+
+  /* Phone */
+  .phone { width: 393px; height: 852px; border-radius: 54px; overflow: hidden; position: relative; box-shadow: 0 0 0 10px #1B1D22, 0 24px 60px rgba(0,0,0,.25); }
+  .wall-a { background: radial-gradient(120% 70% at 20% 10%, #3A4E7A 0%, transparent 60%), radial-gradient(90% 60% at 90% 90%, #6B3A5E 0%, transparent 60%), #141826; }
+  .wall-b { background: radial-gradient(120% 70% at 80% 10%, #2F6D63 0%, transparent 60%), radial-gradient(90% 60% at 10% 95%, #6A5530 0%, transparent 60%), #10171A; }
+  .sb { display: flex; justify-content: space-between; padding: 18px 34px 0 40px; color: #fff; font-size: 16px; font-weight: 600; height: 54px; }
+  .sb i { font-style: normal; letter-spacing: 2px; font-size: 13px; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; background: #000; border-radius: 20px; }
+  .grid { padding: 18px 14.5px 0; display: grid; grid-template-columns: 170px 170px; gap: 24px 23px; }
+  .span2 { grid-column: 1 / 3; }
+  .wlabel { color: rgba(255,255,255,.92); font-size: 12px; text-align: center; margin-top: 6px; font-weight: 500; }
+  .apps { padding: 22px 28px 0; display: grid; grid-template-columns: repeat(4, 62px); justify-content: space-between; row-gap: 26px; }
+  .app { width: 62px; height: 62px; border-radius: 15px; background: rgba(255,255,255,.16); }
+  .dock { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 92px; border-radius: 36px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: space-around; padding: 0 12px; }
+
+  /* Widgets */
+  .w { background: var(--w-bg); border-radius: 22px; color: #F1F4F8; padding: 15px 16px; position: relative; overflow: hidden; }
+  .w.s { width: 170px; height: 170px; }
+  .w.m { width: 364px; height: 170px; }
+  .k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--acc); }
+  .k.warn { color: var(--warn); } .k.alert { color: var(--alert); }
+  .timer { font: 600 36px/1.05 -apple-system, "SF Pro Display", "Inter", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: 3px; }
+  .timer.sm { font-size: 31px; }
+  .timer.warn { color: var(--warn); } .timer.alert { color: var(--alert); font-size: 24px; line-height: 1.15; }
+  .by { font-size: 14px; font-weight: 600; margin-top: 4px; }
+  .dest { font-size: 13px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .train { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #C9D0DA; margin-top: 8px; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; color: #fff; }
+  .foot { position: absolute; left: 16px; bottom: 12px; font-size: 10.5px; color: #5E6878; }
+  .foot.r { left: auto; right: 16px; }
+  .mcols { display: grid; grid-template-columns: 1fr 1px 1fr; gap: 14px; height: 100%; }
+  .vr { background: #222B38; }
+  .lines { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; }
+  .ln { display: grid; grid-template-columns: 4px 1fr; column-gap: 8px; align-items: center; }
+  .ln .b { grid-row: 1 / 3; width: 4px; height: 28px; border-radius: 2px; }
+  .ln .n { font-size: 13px; font-weight: 600; line-height: 1.15; }
+  .ln .t { font-size: 11.5px; color: var(--muted); line-height: 1.2; }
+  .ln .t.warn { color: var(--warn); } .ln .t.alert { color: var(--alert); }
+  .lines.two { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 14px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .brand { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #C9D0DA; }
+  .brand::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 3px rgba(126,211,182,.25); }
+  .ring-w { border: 1.5px solid rgba(242,184,75,.55); }
+  .ring-a { border: 1.5px solid rgba(255,107,94,.55); }
+
+  /* Lock screen */
+  .lock { text-align: center; color: #fff; }
+  .lock .date { font-size: 21px; font-weight: 600; margin-top: 26px; opacity: .9; }
+  .lock .clock { font: 600 104px/1 -apple-system, "SF Pro Display", "Inter", sans-serif; letter-spacing: -.02em; margin-top: 2px; }
+  .lacc { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+  .acc-r { width: 158px; height: 72px; border-radius: 16px; background: rgba(255,255,255,.14); backdrop-filter: blur(10px); text-align: left; padding: 9px 12px; }
+  .acc-r .l1 { font-size: 12px; font-weight: 700; opacity: .8; display: flex; gap: 5px; align-items: center; }
+  .acc-r .l2 { font: 600 24px/1.1 -apple-system, "Inter", sans-serif; font-variant-numeric: tabular-nums; }
+  .acc-r .l3 { font-size: 12px; opacity: .85; }
+  .acc-c { width: 72px; height: 72px; border-radius: 50%; background: rgba(255,255,255,.14); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .acc-c b { font-size: 19px; line-height: 1; } .acc-c span { font-size: 10px; opacity: .8; margin-top: 2px; }
+  .notif { margin: 330px 12px 0; background: rgba(245,245,245,.82); color: #111; border-radius: 22px; padding: 12px 14px; text-align: left; display: flex; gap: 10px; }
+  .notif .ic { width: 38px; height: 38px; border-radius: 9px; background: #0A0E15; flex: none; display: grid; place-items: center; }
+  .notif .ic::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--acc); }
+  .notif b { font-size: 14px; } .notif p { font-size: 14px; line-height: 1.3; }
+  .notif small { float: right; color: #666; font-size: 12px; }
+
+  .notes { margin-top: 34px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  .note { background: #fff; border-radius: 18px; padding: 18px 20px; }
+  .note h3 { font-size: 15px; margin-bottom: 8px; }
+  .note li { font-size: 13.5px; line-height: 1.5; color: #333A45; margin-left: 18px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; background: #DDE9E4; color: #2B6B57; border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: 2px; }
+</style>
+</head>
+<body>
+  <h1>LastCall iPhone widget <span class="tag">MOCKUP · SAMPLE DATA</span></h1>
+  <p class="sub">Your favourite lines plus a live "leave in" countdown when a destination is set. Built with the free Scriptable app; data comes from your LastCall Worker, so no TfL key is on the phone.</p>
+
+  <div class="row">
+    <!-- 1. Evening, countdown set -->
+    <div class="col">
+      <div class="phone wall-a">
+        <div class="island"></div>
+        <div class="sb"><span>22:12</span><i>●●● ▮</i></div>
+        <div class="grid">
+          <div class="span2">
+            <div class="w m">
+              <div class="mcols">
+                <div>
+                  <div class="k">Leave in</div>
+                  <div class="timer">1:12:05</div>
+                  <div class="by">by 23:24</div>
+                  <div class="dest">to Canons Park</div>
+                  <div class="train"><span class="pill" style="background:#A0A5A9;color:#111">Jubilee</span> last train 23:31</div>
+                </div>
+                <div class="vr"></div>
+                <div>
+                  <div class="brand">Your lines</div>
+                  <div class="lines">
+                    <div class="ln"><span class="b" style="background:#E32017"></span><span class="n">Central</span><span class="t warn">Minor delays</span></div>
+                    <div class="ln"><span class="b" style="background:#A0A5A9"></span><span class="n">Jubilee</span><span class="t">Good service</span></div>
+                    <div class="ln"><span class="b" style="background:#9B0056"></span><span class="n">Metropolitan</span><span class="t">Good service</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="foot r">Updated 22:05</div>
+            </div>
+            <div class="wlabel">LastCall · medium</div>
+          </div>
+          <div>
+            <div class="w s">
+              <div class="k">Leave in</div>
+              <div class="timer sm">1:12:05</div>
+              <div class="by">by 23:24</div>
+              <div class="dest">Canons Park</div>
+              <div class="train"><span class="pill" style="background:#A0A5A9;color:#111">Jubilee</span> 23:31</div>
+            </div>
+            <div class="wlabel">LastCall · small</div>
+          </div>
+          <div>
+            <div class="w s">
+              <div class="brand">Your lines</div>
+              <div class="lines">
+                <div class="ln"><span class="b" style="background:#E32017"></span><span class="n">Central</span><span class="t warn">Minor delays</span></div>
+                <div class="ln"><span class="b" style="background:#A0A5A9"></span><span class="n">Jubilee</span><span class="t">Good service</span></div>
+                <div class="ln"><span class="b" style="background:#9B0056"></span><span class="n">Metropolitan</span><span class="t">Good service</span></div>
+              </div>
+            </div>
+            <div class="wlabel">LastCall · small</div>
+          </div>
+        </div>
+        <div class="apps"><div class="app"></div><div class="app"></div><div class="app"></div><div class="app"></div></div>
+        <div class="dock"><div class="app"></div><div class="app"></div><div class="app"></div><div class="app"></div></div>
+      </div>
+      <div class="cap">1 · Evening, destination set</div>
+      <p class="cap-s">The countdown ticks every second on its own. Status refreshes when iOS allows (roughly every 15–30 min).</p>
+    </div>
+
+    <!-- 2. States -->
+    <div class="col">
+      <div class="phone wall-b">
+        <div class="island"></div>
+        <div class="sb"><span>23:16</span><i>●●● ▮</i></div>
+        <div class="grid">
+          <div class="span2">
+            <div class="w m">
+              <div class="brand">Your lines</div>
+              <div class="lines two">
+                <div class="ln"><span class="b" style="background:#E32017"></span><span class="n">Central</span><span class="t warn">Minor delays</span></div>
+                <div class="ln"><span class="b" style="background:#A0A5A9"></span><span class="n">Jubilee</span><span class="t">Good service</span></div>
+                <div class="ln"><span class="b" style="background:#9B0056"></span><span class="n">Metropolitan</span><span class="t alert">Part suspended</span></div>
+                <div class="ln"><span class="b" style="background:#000;box-shadow:0 0 0 1px #333"></span><span class="n">Northern</span><span class="t">Good service</span></div>
+              </div>
+              <div class="hint">No destination set · tap to plan</div>
+              <div class="foot r">Updated 23:10</div>
+            </div>
+            <div class="wlabel">No destination: lines only</div>
+          </div>
+          <div>
+            <div class="w s ring-w">
+              <div class="k warn">Leave now</div>
+              <div class="timer sm warn">7:48</div>
+              <div class="by">by 23:24</div>
+              <div class="dest">Canons Park</div>
+              <div class="train"><span class="pill" style="background:#A0A5A9;color:#111">Jubilee</span> 23:31</div>
+            </div>
+            <div class="wlabel">Under 10 min: amber</div>
+          </div>
+          <div>
+            <div class="w s ring-a">
+              <div class="k alert">Last train gone</div>
+              <div class="timer alert">Night bus or taxi</div>
+              <div class="dest" style="margin-top:8px">Canons Park</div>
+              <div class="hint" style="margin-top:6px">Tap for options</div>
+            </div>
+            <div class="wlabel">Missed: red</div>
+          </div>
+        </div>
+        <div class="apps"><div class="app"></div><div class="app"></div><div class="app"></div><div class="app"></div></div>
+        <div class="dock"><div class="app"></div><div class="app"></div><div class="app"></div><div class="app"></div></div>
+      </div>
+      <div class="cap">2 · Other states</div>
+      <p class="cap-s">Lines with problems are coloured like the app. Tapping any widget opens LastCall.</p>
+    </div>
+
+    <!-- 3. Lock screen -->
+    <div class="col">
+      <div class="phone wall-a lock">
+        <div class="island"></div>
+        <div class="sb"><span></span><i>●●● ▮</i></div>
+        <div class="date">Saturday 19 December</div>
+        <div class="clock">22:12</div>
+        <div class="lacc">
+          <div class="acc-r">
+            <div class="l1">● LEAVE IN</div>
+            <div class="l2">1:12:05</div>
+            <div class="l3">by 23:24 · Jubilee</div>
+          </div>
+          <div class="acc-c"><b>1</b><span>delay</span></div>
+        </div>
+        <div class="notif">
+          <div class="ic"></div>
+          <div><b>LastCall</b> <small>now</small><p>Leave in 15 minutes to catch the 23:31 Jubilee line to Canons Park.</p></div>
+        </div>
+      </div>
+      <div class="cap">3 · Lock screen (iOS 16+)</div>
+      <p class="cap-s">Rectangular countdown plus a round "lines with problems" count. Shown in iOS's one-colour lock-screen style.</p>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h3>How users set it up</h3><ul>
+      <li>Install Scriptable (free, App Store).</li>
+      <li>Copy the LastCall script from a link in Settings.</li>
+      <li>Add a Scriptable widget, pick LastCall, and type a destination in its Parameter box (e.g. Canons Park).</li>
+    </ul></div>
+    <div class="note"><h3>Where the data comes from</h3><ul>
+      <li>Favourite lines: from the widget's settings (the PWA can't share its storage with other apps).</li>
+      <li>Countdown: the Worker plans from your phone's location to the destination, using the same last-train logic as the app.</li>
+      <li>The TfL key stays in the Worker.</li>
+    </ul></div>
+    <div class="note"><h3>Limits to be aware of</h3><ul>
+      <li>iOS decides refresh timing; statuses can be 15–30 min old ("Updated" shows when).</li>
+      <li>The countdown format (1:12:05) is iOS's own live timer.</li>
+      <li>Countdown needs location permission for Scriptable; without it, a fixed "from" station can be set.</li>
+    </ul></div>
+  </div>
+</body>
+</html>
