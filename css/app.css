@@ -573,3 +573,6 @@ html.setup-open, html.ln-open { overflow: hidden; }
   #setup .dots { margin-bottom: 14px; } #setup .ob-h { font-size: 24px; margin: 2px 0 4px; }
   #setup .ob-in { margin-top: 10px; }
 }
+/* v1.12: version on the home screen */
+.home-ver { text-align: center; font-size: 11.5px; color: var(--faint); margin: 8px 0 0; letter-spacing: .02em; }
+#viewHome.searching .home-ver { display: none; }

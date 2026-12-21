@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.12.0 — 2026-12-21
+
+### Changed
+- The version number now sits at the bottom of the home screen ("LastCall v1.12.0 · Powered by TfL Open Data") instead of next to the logo.
+- Removed "Data source (advanced)" from Settings. The app always uses the LastCall Worker, which keeps the TfL key off your phone.
+- Removed the walk-to-your-door times for home stations (setup and Your places). With several home stations, LastCall still picks the one you can leave latest for; when two are within 5 min, the one that arrives sooner.
+
 ## v1.11.0 — 2026-12-21
 
 ### Added — more than one home station

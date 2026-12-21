@@ -29,6 +29,8 @@ function load() {
     }
     // v1.11: Home can be several stations. Older installs had one saved "Home".
     if (!Array.isArray(stored.homes)) { const h = (stored.saved || []).find((x) => x.label === 'Home'); stored.homes = h ? [{ station: h.station, doorMin: 0 }] : []; }
+    // v1.12: walk-to-door times were removed; plans compare arrival at the station.
+    stored.homes = stored.homes.map((h) => ({ ...h, doorMin: 0 }));
     return { ...DEFAULTS, ...stored };
   } catch { return { ...DEFAULTS }; }
 }
@@ -65,7 +67,7 @@ export function setHomes(list) {
 }
 /** Make a station your only home (or the main one, keeping the others). */
 export function setHome(station) { setHomes([{ station, doorMin: state.homes.find((h) => h.station.icsId === station.icsId)?.doorMin || 0 }, ...state.homes.filter((h) => h.station.icsId !== station.icsId)]); }
-export function addHome(station, doorMin = 0) { if (!isHome(station.icsId)) setHomes([...state.homes, { station, doorMin }]); }
+export function addHome(station) { if (!isHome(station.icsId)) setHomes([...state.homes, { station, doorMin: 0 }]); }
 export function removeDestination(label) { if (label === 'Home') { setHomes([]); return; } state.saved = state.saved.filter((s) => s.label !== label); save(); }
 
 /** Preferences effective for a destination (a saved destination may override buffer/pace/step-free). */

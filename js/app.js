@@ -1,6 +1,6 @@
 // LastCall controller: wires services to the interface.
 import * as tfl from './tfl.js';
-import { CONFIG, setApiBase } from './config.js';
+import { CONFIG } from './config.js';
 import { fmtTime, fmtLeft, londonParts, londonToEpoch, nextOccurrence, isoDate } from './time.js';
 import { planLastJourney, planAtTime, planNightOptions, planFirstTrain, atDeadline, PACE } from './planner.js';
 import { goHtml, relevantArrivals } from './go.js';
@@ -49,7 +49,7 @@ const mss = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Ma
 const S = { wantAwake: true, wake: null, lnDismissed: null, leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
-$('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`; $('#brandVer').textContent = `v${APP_VERSION}`;
+$('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`; $('#homeVer').textContent = `LastCall v${APP_VERSION} · Powered by TfL Open Data`;
 applyTheme();
 if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
 registerSW();
@@ -153,7 +153,7 @@ function openPlacesSheet(searchHome = false) {
   openSheet('Your places', `
     <div class="sh-l">Home</div>
     ${hs.map((h, i) => `<div class="home-card"><div class="place homep"><span class="ic" aria-hidden="true">${HOME_ICO}</span><span class="tx"><b>${esc(cleanName(h.station.name))}</b><small>${esc(['Station', mode(h.station)].filter(Boolean).join(' · '))}</small></span><button class="link" type="button" data-rmhome="${i}" aria-label="Remove ${esc(cleanName(h.station.name))} from home">Remove</button></div>
-      <div class="door"><span id="door${i}">Walk to your door</span><div class="seg" role="group" aria-labelledby="door${i}">${[2, 5, 10, 15, 20, 30].map((m) => `<button type="button" data-door="${i}" data-m="${m}" aria-pressed="${h.doorMin === m}">${m} min</button>`).join('')}</div></div></div>`).join('')}
+</div>`).join('')}
     ${full ? '' : `<button class="secondary" type="button" id="chHome" style="width:100%">${hs.length ? '+ Add another home station' : 'Set your home station'}</button>`}
     ${hs.length > 1 ? '<p class="hint" style="text-align:left">LastCall checks all your home stations and picks the best each night.</p>' : ''}
     <div id="homeSearch" hidden><input class="text-in" id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Home station" aria-label="Home station"><ul class="list" id="hl"></ul></div>
@@ -165,17 +165,13 @@ function openPlacesSheet(searchHome = false) {
     const showSearch = () => { hs.hidden = false; sheet.classList.add('full'); hq.focus(); };
     const ch = b.querySelector('#chHome'); if (ch) ch.onclick = showSearch;
     b.querySelectorAll('[data-rmhome]').forEach((x) => { x.onclick = () => { P.setHomes(hs.filter((_, i) => i !== +x.dataset.rmhome)); refresh(); }; });
-    b.querySelectorAll('[data-door]').forEach((x) => { x.onclick = () => {
-      P.setHomes(hs.map((h, i) => (i === +x.dataset.door ? { ...h, doorMin: +x.dataset.m } : h)));
-      x.parentElement.querySelectorAll('button').forEach((y) => y.setAttribute('aria-pressed', String(y === x)));
-    }; });
     let t = 0;
     hq.oninput = () => { clearTimeout(t); const v = hq.value.trim(); if (v.length < 2) { hl.innerHTML = ''; return; } t = setTimeout(async () => {
       try { const res = await api.searchStations(v); hl.innerHTML = res.length ? res.map((x) => stationLi(x)).join('') : '<li class="group">No matching London stations</li>';
-        hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.addHome(x, 5); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
+        hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.addHome(x); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
       } catch (e) { hl.innerHTML = `<li class="group">${esc(errorText(e))}</li>`; }
     }, 250); };
-    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.addHome(recents[+x.dataset.home], 5); P.setPref('homeOffered', true); refresh(); }; });
+    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.addHome(recents[+x.dataset.home]); P.setPref('homeOffered', true); refresh(); }; });
     b.querySelectorAll('[data-del]').forEach((x) => { x.onclick = () => { P.removeRecent(recents[+x.dataset.del].icsId); refresh(); }; });
     const clr = b.querySelector('#clrRec'); if (clr) clr.onclick = () => { P.clearRecents(); refresh(); };
     b.querySelectorAll('.swipe').forEach(swipeRow);
@@ -957,7 +953,6 @@ function openSettings() {
       ${pr.saved.map((s) => `<div class="toggle"><span>${esc(s.label)} · ${esc(cleanName(s.station.name))}${s.isDefault ? ' (default)' : ''}</span><span><button class="link" data-def="${esc(s.label)}" type="button">Default</button> <button class="link" data-del="${esc(s.label)}" type="button">Remove</button></span></div>`).join('') || '<small>None yet.</small>'}
       ${S.dest ? `<div class="seg" style="margin-top:8px">${['Home', 'Work', 'Family', 'University', 'Favourite'].map((l) => `<button type="button" data-save="${l}">Save ${esc(cleanName(S.dest.name))} as ${l}</button>`).join('')}</div>` : '<small>Choose a destination to save it.</small>'}</div>
     <div class="set"><span>Coverage</span><small>London only: Underground, Overground, Elizabeth line, DLR, Trams and National Rail within the TfL network (zones 1–9). Powered by TfL Open Data. Buses are offered as alternatives. Times are timetable data unless marked Live. Connections are not guaranteed.</small></div>
-    <div class="set"><span>Data source (advanced)</span><input class="text-in" id="apiBase" value="${esc(CONFIG.apiBase)}"><small>Point this at your LastCall Cloudflare Worker to use a TfL app key and edge caching.</small></div>
     <div class="set"><small>LastCall v${APP_VERSION} · Powered by TfL Open Data</small></div>`, (b) => {
     b.querySelectorAll('[data-seg] button').forEach((btn) => { btn.onclick = () => {
       const key = btn.closest('[data-seg]').dataset.seg; const raw = btn.dataset.v; const v = isNaN(+raw) ? raw : +raw;
@@ -969,7 +964,6 @@ function openSettings() {
     b.querySelectorAll('[data-save]').forEach((btn) => { btn.onclick = () => { P.saveDestination(btn.dataset.save, S.dest, btn.dataset.save === 'Home' || !P.prefs().saved.length); openSettings(); }; });
     b.querySelectorAll('[data-def]').forEach((btn) => { btn.onclick = () => { const s = P.prefs().saved.find((x) => x.label === btn.dataset.def); P.saveDestination(s.label, s.station, true); openSettings(); }; });
     b.querySelectorAll('[data-del]').forEach((btn) => { btn.onclick = () => { P.removeDestination(btn.dataset.del); openSettings(); }; });
-    b.querySelector('#apiBase').onchange = (e) => { setApiBase(e.target.value.trim().replace(/\/$/, '')); tfl.clearCache(); };
   });
 }
 

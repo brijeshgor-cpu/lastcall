@@ -13,7 +13,7 @@ const MODE = { tube: 'Underground', overground: 'Overground', 'elizabeth-line': 
  */
 export function runSetup({ api, tfl, push, notify, mock, onDone }) {
   const box = $('#setup'); const body = $('#setupBody');
-  const st = { step: 0, homes: P.homes().map((h) => ({ ...h, doorMin: h.doorMin || 5 })), lines: new Set(P.prefs().favLines), homeLines: [], linesFor: '', showAll: false, picked: false };
+  const st = { step: 0, homes: P.homes().map((h) => ({ ...h })), lines: new Set(P.prefs().favLines), homeLines: [], linesFor: '', showAll: false, picked: false };
   box.hidden = false; document.documentElement.classList.add('setup-open');
 
   const finish = () => {
@@ -34,7 +34,6 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
     $('#setupH').focus({ preventScroll: true });
   }
 
-  const DOOR = [2, 5, 10, 15, 20, 30];
   function stepHome(next) {
     $('#setupH').textContent = "Where's home?";
     $('#setupP').textContent = 'Add the station you go home to. If you can get home from more than one, add up to 3: LastCall checks them all and picks the best each night.';
@@ -42,15 +41,11 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
     const full = st.homes.length >= P.MAX_HOMES;
     body.innerHTML = `<div class="ob-homes">${st.homes.map((h, i) => `<div class="ob-home">
         <div class="ob-home-top"><span><b>${esc(cleanName(h.station.name))}</b><small>${i === 0 ? 'Main home station' : 'Also home'}</small></span><button class="link" type="button" data-rm="${i}" aria-label="Remove ${esc(cleanName(h.station.name))}">Remove</button></div>
-        <div class="ob-door"><span id="dl${i}">Walk to your door</span><div class="seg" role="group" aria-labelledby="dl${i}">${DOOR.map((m) => `<button type="button" data-door="${i}" data-m="${m}" aria-pressed="${h.doorMin === m}">${m} min</button>`).join('')}</div></div></div>`).join('')}</div>
+</div>`).join('')}</div>
       ${full ? '' : `<input class="text-in ob-in" id="obQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="${st.homes.length ? 'Add another station (optional)' : 'Your home station'}" aria-label="${st.homes.length ? 'Add another home station' : 'Your home station'}">
       <ul class="list ob-res" id="obRes" role="listbox" aria-label="Stations"></ul>`}
-      <p class="ob-note">${st.homes.length ? 'Walk time is from the station to your front door. LastCall uses it to tell you when you’ll actually be home.' : 'Not sure yet? You can set it later from Places on the home screen.'}</p>`;
+      <p class="ob-note">${st.homes.length ? 'You can change these later from Places on the home screen.' : 'Not sure yet? You can set it later from Places on the home screen.'}</p>`;
     body.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { st.homes.splice(+b.dataset.rm, 1); st.homeLines = []; stepHome(next); }; });
-    body.querySelectorAll('[data-door]').forEach((b) => { b.onclick = () => {
-      st.homes[+b.dataset.door].doorMin = +b.dataset.m;
-      b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    }; });
     const q = body.querySelector('#obQ'); const ul = body.querySelector('#obRes'); if (!q) return;
     let t = 0;
     q.oninput = () => { clearTimeout(t); const v = q.value.trim(); if (v.length < 2) { ul.innerHTML = ''; return; } t = setTimeout(async () => {
@@ -58,7 +53,7 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
         const res = (await api.searchStations(v)).filter((x) => !st.homes.some((h) => h.station.icsId === x.icsId));
         ul.innerHTML = res.length ? res.slice(0, 5).map((x, i) => resultLi(x, i)).join('') : '<li class="group">No matching London stations</li>';
         ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => {
-          st.homes.push({ station: res[+li.dataset.i], doorMin: 5 }); st.homeLines = [];
+          st.homes.push({ station: res[+li.dataset.i], doorMin: 0 }); st.homeLines = [];
           stepHome(next); body.querySelector('.ob-home:last-child')?.scrollIntoView({ block: 'nearest' });
         }; });
       } catch { ul.innerHTML = '<li class="group">Station search is unavailable right now. You can set Home later.</li>'; }
