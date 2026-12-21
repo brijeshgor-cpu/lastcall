@@ -12,7 +12,8 @@ Typical timeline: Apple enrolment takes 1–2 days, building takes 2–3 days, T
 
 ## Phase 0: Decide three things (You, 5 min)
 
-- [ ] **Mac or no Mac?** Building for iOS needs Xcode, which only runs on macOS.
+- [x] **Mac or no Mac?** → **No Mac: Path B (GitHub cloud build).** Ignore every "Path A" step.
+- (original choice) Building for iOS needs Xcode, which only runs on macOS.
   - **Path A:** you have a Mac (macOS 14.5 or later) → you build in Xcode.
   - **Path B:** no Mac → GitHub builds it for you in the cloud.
 - [ ] **Individual or organisation account?**
@@ -76,7 +77,7 @@ Do Phase 4 step 4 (the App Store Connect API key) first, then:
 
 1. [ ] **Register the App ID:** https://developer.apple.com/account/resources/identifiers/list → **+** → **App IDs** → **App**.
    - **Description:** `LastCall`
-   - **Bundle ID (Explicit):** I'll suggest one, e.g. `com.yourname.lastcall`. It can never be changed later.
+   - **Bundle ID (Explicit):** `io.github.brijeshgorcpu.lastcall`. It can never be changed later.
    - **Capabilities to tick:** **Push Notifications** and **App Groups**. App Groups lets the widget and Live Activity share data with the app.
 2. [ ] **Create the App Group:** same page → switch the top-right filter to **App Groups** → **+** → ID `group.<your bundle id>`. Then edit the App ID from step 1 and assign this group to it.
 3. [ ] **Push notification key (APNs)**, for line-suspension alerts sent by the Worker:
@@ -135,6 +136,14 @@ Do Phase 4 step 4 (the App Store Connect API key) first, then:
 - [ ] **Path B:** go to the repo's **Actions** tab → **iOS build** → **Run workflow**.
 
 ---
+
+## No Mac: what's different
+
+- Every build runs on GitHub's Macs. You never need Xcode.
+- **There's no simulator.** You test on your iPhone and iPad through TestFlight. Each test round takes about 20–40 min: build → Apple processing → install.
+- Claude can read the build logs and fix compile errors directly, so most iterations need nothing from you except testing.
+- GitHub's macOS build minutes are free for public repositories, and this repo is public.
+- Swift Playgrounds on iPad can publish apps, but it can't build widgets or Live Activities, so it isn't used here.
 
 ## Phase 8: TestFlight (You, a few days)
 
