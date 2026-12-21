@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.1.0 — 2026-12-21
+## v1.0 — 2026-12-21
+First public release, live at https://brijeshgor-cpu.github.io/lastcall/.
+- Version shown at the bottom of the app and in Settings.
+- Home-screen app icon (train inside a countdown ring).
+
 ### Added
 - API audit (docs/API_AUDIT.md) and technical decisions (docs/DECISIONS.md).
 - TfL Unified API adapter with concurrency limit, caching, rate-limit and offline errors.

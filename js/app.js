@@ -10,6 +10,7 @@ import { startMonitor, explainChange } from './monitor.js';
 import * as notify from './notify.js';
 import { shareText, share } from './share.js';
 import * as P from './prefs.js';
+import { APP_VERSION } from './version.js';
 import { $, esc, cleanName, summaryHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
 
 // ---------- mock mode (development only, always bannered) ----------
@@ -31,6 +32,7 @@ const now = () => Date.now() + clockOffset;
 const S = { origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
+$('#appVersion').textContent = `LastCall v${APP_VERSION}`;
 applyTheme();
 if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
 registerSW();
@@ -335,7 +337,8 @@ function openSettings() {
       ${pr.saved.map((s) => `<div class="toggle"><span>${esc(s.label)} · ${esc(cleanName(s.station.name))}${s.isDefault ? ' (default)' : ''}</span><span><button class="link" data-def="${esc(s.label)}" type="button">Default</button> <button class="link" data-del="${esc(s.label)}" type="button">Remove</button></span></div>`).join('') || '<small>None yet.</small>'}
       ${S.dest ? `<div class="seg" style="margin-top:8px">${['Home', 'Work', 'Family', 'University', 'Favourite'].map((l) => `<button type="button" data-save="${l}">Save ${esc(cleanName(S.dest.name))} as ${l}</button>`).join('')}</div>` : '<small>Choose a destination to save it.</small>'}</div>
     <div class="set"><span>Coverage</span><small>London only: Underground, Overground, Elizabeth line, DLR, Trams and National Rail within the TfL network (zones 1–9). Powered by TfL Open Data. Buses are offered as alternatives. Times are timetable data unless marked Live. Connections are not guaranteed.</small></div>
-    <div class="set"><span>Data source (advanced)</span><input class="text-in" id="apiBase" value="${esc(CONFIG.apiBase)}"><small>Point this at your LastCall Cloudflare Worker to use a TfL app key and edge caching.</small></div>`, (b) => {
+    <div class="set"><span>Data source (advanced)</span><input class="text-in" id="apiBase" value="${esc(CONFIG.apiBase)}"><small>Point this at your LastCall Cloudflare Worker to use a TfL app key and edge caching.</small></div>
+    <div class="set"><small>LastCall v${APP_VERSION} · Powered by TfL Open Data</small></div>`, (b) => {
     b.querySelectorAll('[data-seg] button').forEach((btn) => { btn.onclick = () => {
       const key = btn.closest('[data-seg]').dataset.seg; const raw = btn.dataset.v; const v = isNaN(+raw) ? raw : +raw;
       P.setPref(key, v); btn.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));

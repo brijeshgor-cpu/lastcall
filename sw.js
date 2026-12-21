@@ -1,9 +1,9 @@
 // Service worker: caches the app shell for fast start and offline display.
 // Transport API responses are never served from this cache: a stale timetable must not look live.
 // Offline journeys come from localStorage and are always labelled "Cached".
-const VERSION = 'lastcall-v0.1.1';
+const VERSION = 'lastcall-v1.0'; // keep in step with js/version.js
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
-  'js/app.js', 'js/config.js', 'js/time.js', 'js/tfl.js', 'js/journey-model.js', 'js/planner.js', 'js/deadline.js',
+  'js/app.js', 'js/version.js', 'js/config.js', 'js/time.js', 'js/tfl.js', 'js/journey-model.js', 'js/planner.js', 'js/deadline.js',
   'js/location.js', 'js/countdown.js', 'js/monitor.js', 'js/notify.js', 'js/prefs.js', 'js/share.js', 'js/ui.js', 'js/lines.js'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
