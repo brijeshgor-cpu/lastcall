@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.1 — 2026-12-21
+
+### Fixed
+- A single slow TfL response could fail the whole plan with "Transport data is unavailable — check your internet connection". Requests now get 25 s and are retried once on timeouts, network errors and 5xx responses.
+- A failed search step after the first one no longer sinks the plan. It is counted as "no train found", which can only make the deadline earlier, never later, and the result carries a note suggesting a refresh.
+- Error messages now tell apart "you're offline", "TfL is slow" and "can't reach the data service".
+
 ## v1.1 — 2026-12-21
 ### Added
 - **Line status** on the home screen for starred lines (or any lines with problems), and an All lines

@@ -7,7 +7,7 @@ try { stored = JSON.parse(localStorage.getItem('lc.config') || '{}'); } catch { 
 
 export const CONFIG = {
   apiBase: stored.apiBase || override.apiBase || 'https://lastcall-tfl.fc27-fpl.workers.dev', // LastCall Worker (TfL key held server-side)
-  requestTimeoutMs: 12_000,
+  requestTimeoutMs: 25_000,  // TfL's planner can take 10–20 s on late-night searches
   maxConcurrent: 4,
   // Rail networks used for the primary last-train calculation (TfL mode ids).
   railModes: ['tube', 'overground', 'elizabeth-line', 'dlr', 'tram', 'national-rail'],

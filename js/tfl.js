@@ -27,28 +27,45 @@ async function get(path, params = {}, ttlMs = 0) {
   const hit = ttlMs && cache.get(url);
   if (hit && Date.now() - hit.at < ttlMs) return hit.data;
 
-  return limit(async () => {
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TflError('offline', 'You appear to be offline.');
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), CONFIG.requestTimeoutMs);
-    let res;
-    stats.requests++;
-    try { res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }); }
-    catch (e) { stats.lastError = 'network'; throw new TflError('network', 'Could not reach TfL. Check your connection.'); }
-    finally { clearTimeout(timer); }
-    if (res.status === 429) { stats.lastError = 'rate'; throw new TflError('rate', 'TfL rate limit reached. Try again in a minute.', 429); }
-    // Journey Planner answers 300 Multiple Choices with a disambiguation body; treat it as data.
-    if (!res.ok && res.status !== 300) {
-      let msg = `TfL returned ${res.status}`;
-      try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
-      stats.lastError = 'http';
-      throw new TflError(res.status === 404 ? 'notfound' : 'http', msg, res.status);
+  // One retry for timeouts, dropped connections and TfL server errors (5xx). Never for 4xx or 429.
+  let lastErr;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { return await limit(() => once(url, ttlMs)); }
+    catch (e) {
+      lastErr = e;
+      const retryable = e.kind === 'timeout' || e.kind === 'network' || (e.kind === 'http' && e.status >= 500);
+      if (!retryable || attempt === 1) break;
+      await new Promise((res) => setTimeout(res, 600));
     }
-    const data = await res.json();
-    stats.lastOkAt = Date.now(); stats.lastError = null;
-    if (ttlMs) cache.set(url, { at: Date.now(), data });
-    return data;
-  });
+  }
+  throw lastErr;
+}
+
+async function once(url, ttlMs) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TflError('offline', 'You appear to be offline.');
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, CONFIG.requestTimeoutMs);
+  let res;
+  stats.requests++;
+  try { res = await fetchImpl(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } }); }
+  catch (e) {
+    stats.lastError = timedOut ? 'timeout' : 'network';
+    throw timedOut ? new TflError('timeout', 'TfL is responding slowly.') : new TflError('network', 'Could not reach the transport data service.');
+  }
+  finally { clearTimeout(timer); }
+  if (res.status === 429) { stats.lastError = 'rate'; throw new TflError('rate', 'TfL rate limit reached. Try again in a minute.', 429); }
+  // Journey Planner answers 300 Multiple Choices with a disambiguation body; treat it as data.
+  if (!res.ok && res.status !== 300) {
+    let msg = `TfL returned ${res.status}`;
+    try { const b = await res.json(); if (b?.message) msg = b.message; } catch { /* ignore */ }
+    stats.lastError = 'http';
+    throw new TflError(res.status === 404 ? 'notfound' : 'http', msg, res.status);
+  }
+  const data = await res.json();
+  stats.lastOkAt = Date.now(); stats.lastError = null;
+  if (ttlMs) cache.set(url, { at: Date.now(), data });
+  return data;
 }
 
 const enc = encodeURIComponent;

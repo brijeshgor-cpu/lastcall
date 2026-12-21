@@ -218,7 +218,9 @@ function pickPrimary() {
 
 function errorText(e) {
   if (e?.kind === 'rate') return 'TfL’s rate limit has been reached. Wait a minute and try again.';
-  if (e?.kind === 'offline' || e?.kind === 'network') return 'Transport data is unavailable — check your internet connection.';
+  if (e?.kind === 'offline') return 'You appear to be offline. Check your internet connection.';
+  if (e?.kind === 'timeout') return 'TfL’s journey planner is responding slowly right now. Please try again.';
+  if (e?.kind === 'network') return 'Could not reach the transport data service. Check your connection and try again.';
   return `Transport data is unavailable (${e?.message || 'unknown error'}).`;
 }
 

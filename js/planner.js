@@ -36,6 +36,14 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   const notes = [];
   let calls = 0;
 
+  // A failed search step counts as "nothing found". That can only make the deadline earlier (safe),
+  // never later, and the result carries a note saying so.
+  let degraded = false;
+  async function safeProbe(fromId, T, walk = null) {
+    try { return await probe(fromId, T, walk); }
+    catch (e) { if (e?.kind === 'rate') throw e; degraded = true; return []; }
+  }
+
   async function probe(fromId, T, walk = null) {
     calls++;
     const raw = await api.journeys(fromId, dest.icsId, T, jOpts);
@@ -67,8 +75,8 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   const nightCheck = lateProbe > now + 30 * MIN;
   const [p0, pEnd, pMid] = await Promise.all([
     probe(from, now),
-    nightCheck ? probe(from, lateProbe) : Promise.resolve([]),
-    nightCheck && midProbe > now ? probe(from, midProbe) : Promise.resolve(null),
+    nightCheck ? safeProbe(from, lateProbe) : Promise.resolve([]),
+    nightCheck && midProbe > now ? safeProbe(from, midProbe) : Promise.resolve(null),
   ]);
   if (!p0.length) return missedResult();
   // Continuous overnight service (e.g. Night Tube): both late probes still find same-night trains.
@@ -81,7 +89,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   while (hi - lo > CONFIG.searchResolutionMin * MIN) {
     const step = (hi - lo) / 4;
     const pts = [1, 2, 3].map((k) => lo + Math.round((k * step) / MIN) * MIN);
-    const rs = await Promise.all(pts.map((t) => probe(from, t)));
+    const rs = await Promise.all(pts.map((t) => safeProbe(from, t)));
     let newLo = lo; let newHi = hi;
     for (let k = 0; k < 3; k++) { if (rs[k].length) newLo = pts[k]; else { newHi = pts[k]; break; } }
     if (newLo === lo && newHi === hi) break;
@@ -92,7 +100,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   for (let i = 0; i < CONFIG.refineSteps; i++) {
     const latest = latestBy(collected, 'start');
     const before = latestBy(collected, 'firstDep').firstDep;
-    await probe(from, latest.start + MIN);
+    await safeProbe(from, latest.start + MIN);
     if (latestBy(collected, 'firstDep').firstDep <= before) break;
   }
 
@@ -105,6 +113,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   if (!ranked.length) return missedResult();
   const primary = ranked[0];
   await confirmLive(primary).catch(() => {});
+  if (degraded) notes.push('TfL was slow to answer some searches, so a later train may exist. Refresh in a minute to check.');
   return {
     kind: 'last', serviceNight: sn, primary, alternatives: pickAlternatives(ranked), candidates: ranked,
     searchedAt: Date.now(), calls, log, notes,
@@ -129,7 +138,7 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
       if (walk.distanceM > prefs.maxWalkM * 1.1) return;
       let T = Math.max(now + walk.durationMin * MIN, latestDep - 45 * MIN);
       for (let i = 0; i < 3; i++) {
-        const r = await probe(s.icsId, T, walk);
+        const r = await safeProbe(s.icsId, T, walk);
         if (!r.length) break;
         T = Math.max(...r.map((j) => j.firstDep)) + MIN;
       }
