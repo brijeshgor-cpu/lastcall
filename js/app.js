@@ -68,7 +68,7 @@ async function init() {
   const pre = def?.station || P.prefs().recent[0]; // default home, else the last station used
   if (pre) setDest(pre);
   renderChips();
-  offerHome();
+  offerHome(); renderPlanNote();
   if (!navigator.onLine) {
     const c = P.cachedResult(def?.station?.icsId || pre?.icsId) || P.cachedResult();
     if (c) { showSaved(c); return; }
@@ -214,8 +214,37 @@ function modeShort(m) { return ({ tube: 'Tube', overground: 'Overground', 'eliza
 
 function setDest(s) {
   S.dest = s; $('#destInput').value = cleanName(s.name); $('#btnFind').disabled = false;
-  $('#homeNote').textContent = ''; $('#destInput').blur(); endSearch(); renderChips();
+  $('#homeNote').textContent = ''; $('#destInput').blur(); endSearch(); renderChips(); renderPlanNote();
 }
+
+// ---------- reminders that outlive the countdown screen ----------
+// (function declarations, not consts: init() runs before this part of the module is evaluated)
+function savedReminder() { try { return JSON.parse(localStorage.getItem('lc.reminder') || 'null'); } catch { return null; } }
+function rememberReminder(j) {
+  try { localStorage.setItem('lc.reminder', JSON.stringify({ leave: j.deadline.leave, until: j.deadline.latestPhysical || j.deadline.leave, key: j.key, dest: S.dest, background: !!P.prefs().pushEnabled })); } catch { /* ignore */ }
+}
+function clearReminders() { try { localStorage.removeItem('lc.reminder'); } catch { /* ignore */ } push.clearSchedule().catch(() => {}); }
+/** Home screen line while reminders for a journey are still to come: view it again or cancel. */
+function renderPlanNote() {
+  const n = $('#homeNote'); const r = savedReminder();
+  const on = r && r.until > now() && P.prefs().reminders.length && (P.prefs().notifications || P.prefs().pushEnabled);
+  if (!on) { if (n.querySelector('.plan-note')) n.innerHTML = ''; if (r && r.until <= now()) localStorage.removeItem('lc.reminder'); return; }
+  if (n.querySelector('.offer')) return; // the one-time Home offer goes first
+  n.innerHTML = `<div class="plan-note"><span>Reminders on: leave by <b>${fmtTime(r.leave)}</b> for ${esc(cleanName(r.dest?.name || 'home'))}.</span><span class="pn-b"><button class="link" type="button" id="pnCancel">Cancel</button><button class="link" type="button" id="pnView">View</button></span></div>`;
+  n.querySelector('#pnCancel').onclick = () => { clearReminders(); S.journey = null; n.innerHTML = ''; banner('Reminders cancelled.', '', 2500); };
+  n.querySelector('#pnView').onclick = () => {
+    if (S.journey && S.journey.key === r.key && S.result) showJourney(S.journey);
+    else if (r.dest) { setDest(r.dest); findLastTrain(); }
+  };
+}
+// In-app reminders keep firing while you're back on the home screen.
+setInterval(() => {
+  const j = S.journey; if (S.view !== 'home' || !j || S.cached) return;
+  const pr = P.prefs();
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
+  if (fired) banner(fired, '', 6000);
+  if (!document.hidden) renderPlanNote();
+}, 15_000);
 
 function setOrigin(o) {
   S.origin = o;
@@ -446,7 +475,7 @@ async function findLastTrain() {
   if (!S.dest) { $('#homeNote').textContent = 'Choose a destination station first.'; return; }
   try { await ensureOrigin(); }
   catch (e) { $('#homeNote').textContent = e.message; openLocationSheet(); return; }
-  P.addRecent(S.dest);
+  P.addRecent(S.dest); S.chosenKey = null;
   if (S.leaveAt) { S.leaveAt.at = nextOccurrence(S.leaveAt.h, S.leaveAt.mi, now()); renderWhen(); }
   await plan({ initial: true });
 }
@@ -572,7 +601,7 @@ function showJourney(j, changeMsg) {
   // Chosen-time plans count down to the chosen time; buffer changes still move the latest safe leave.
   S.journey = { ...j, deadline: j.deadline?.latestLeave != null ? atDeadline(d, j.deadline.leave) : d };
   showView(S.going ? 'go' : 'journey');
-  syncPush();
+  syncPush(); if (!S.cached) rememberReminder(S.journey);
   if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
   $('#strip').innerHTML = stripHtml(S.journey);
   $('#summary').innerHTML = factsHtml(S.journey);
@@ -662,7 +691,8 @@ function syncPush() {
 
 function navBack() {
   if (S.view === 'go') { endGo(); showView('journey'); return; }
-  endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home');
+  // Reminders stay scheduled until you plan a new journey (or cancel them from the home screen).
+  endGo(); stopActive(); showView('home');
 }
 
 // ---------- on the way ----------
@@ -762,7 +792,7 @@ function stopActive() { S.stopCountdown?.(); S.stopMonitor?.(); S.stopCountdown 
 
 // ---------- overnight & missed ----------
 function showOvernight(r) {
-  stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
+  stopActive(); clearReminders(); S.journey = null; showView('other');
   $('#otherTitle').textContent = 'Overnight services are running';
   $('#otherSub').textContent = r.fast
     ? 'Trains run through the night on your route, so you won’t be stranded. But your quicker route stops soon, and the all-night route takes longer.'
@@ -781,7 +811,7 @@ function showOvernight(r) {
 }
 
 async function showMissed(r, prev, tooLate = null) {
-  stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
+  stopActive(); clearReminders(); S.journey = null; showView('other');
   $('#otherTitle').textContent = prev ? 'This journey is no longer available' : 'No more trains tonight';
   if (tooLate) banner(`No train gets you home if you leave at ${fmtTime(tooLate.at)}, and the last train has already gone.`);
   const xmas = r.serviceNight.serviceDate.endsWith('-12-25');
@@ -977,7 +1007,7 @@ function showView(v) {
   $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = true; $('#btnBackTop').hidden = v === 'home';
   $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
   $('#btnRefresh').hidden = v !== 'journey'; $('#btnShare').hidden = v !== 'journey';
-  if (v === 'home') renderChips();
+  if (v === 'home') { renderChips(); renderPlanNote(); }
   if (v !== 'journey' && v !== 'go') hideLeaveNow();
   renderAwake();
   if (from === v) return;

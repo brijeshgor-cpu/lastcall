@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.14.0
+- Reminders now stay scheduled when you go back to the home screen. They are only replaced when you plan a new journey, or cancelled when you tap Cancel.
+- The home screen shows "Reminders on: leave by HH:MM for Station" with View (reopen the plan) and Cancel. The note clears itself once the leave time has passed.
+- In-app reminders keep firing while the app is open on the home screen.
+
 ## v1.13.0 — 2026-12-21
 
 ### Removed
