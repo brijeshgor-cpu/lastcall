@@ -49,6 +49,12 @@
         <ul id="destList" class="list" role="listbox"></ul>
       </section>
 
+      <section class="field" id="statusSection" aria-labelledby="statusLabel">
+        <div class="label-row"><span class="label" id="statusLabel">Line status</span><button id="btnAllLines" class="link small" type="button">All lines ›</button></div>
+        <ul class="status-list" id="statusList"><li class="st-empty">Loading line status…</li></ul>
+        <div class="status-meta" id="statusMeta"></div>
+      </section>
+
       <div class="spacer"></div>
       <div id="homeNote" class="note"></div>
       <button id="btnFind" class="primary" type="button" disabled>Find my last train</button>

@@ -11,6 +11,8 @@ import * as notify from './notify.js';
 import { shareText, share } from './share.js';
 import * as P from './prefs.js';
 import { APP_VERSION } from './version.js';
+import { fetchStatus, GROUPS } from './status.js';
+import { lineColour } from './lines.js';
 import { $, esc, cleanName, summaryHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
 
 // ---------- mock mode (development only, always bannered) ----------
@@ -29,7 +31,7 @@ if (MOCK) {
 const now = () => Date.now() + clockOffset;
 
 // ---------- state ----------
-const S = { origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+const S = { lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
 $('#appVersion').textContent = `LastCall v${APP_VERSION}`;
@@ -60,6 +62,10 @@ function bindHome() {
   $('#btnSettings').onclick = openSettings;
   $('#btnLocation').onclick = openLocationSheet;
   $('#btnFind').onclick = findLastTrain;
+  $('#btnAllLines').onclick = openStatusSheet;
+  refreshStatus();
+  setInterval(() => { if (!document.hidden && !$('#viewHome').hidden) refreshStatus(); }, 120_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.lineStatus && Date.now() - S.lineStatus.at > 60_000) refreshStatus(); });
   let t = 0;
   $('#destInput').addEventListener('input', (e) => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(() => renderDestList(q), 220); });
   $('#destInput').addEventListener('focus', () => renderDestList($('#destInput').value.trim()));
@@ -111,6 +117,66 @@ async function ensureOrigin() {
     try { const near = await tfl.nearbyStations(p.lat, p.lon, 600); if (near[0]) p.label = `Near ${cleanName(near[0].name)}`; } catch { /* label only */ }
     setOrigin(p); return p;
   } finally { loading(false); }
+}
+
+// ---------- line status ----------
+async function refreshStatus() {
+  try { S.lineStatus = await fetchStatus(api); S.lineStatusError = null; }
+  catch (e) { S.lineStatusError = errorText(e); }
+  renderStatus();
+  if (sheet.open && sheet.dataset.kind === 'status') renderStatusSheet();
+}
+
+function statusRow(l, { star = false, open = false } = {}) {
+  const fav = P.prefs().favLines.includes(l.id);
+  const starBtn = star ? `<button class="star" type="button" data-star="${l.id}" aria-pressed="${fav}" aria-label="${fav ? 'Remove' : 'Add'} ${esc(l.name)} ${fav ? 'from' : 'to'} favourites">${fav ? '★' : '☆'}</button>` : '<span></span>';
+  const row = `<div class="st-row"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(l.name)}</span><span class="tx ${l.tone}">${esc(l.text)}</span>${starBtn}</div>`;
+  if (!l.reasons.length || l.tone === 'ok') return `<li>${row}</li>`;
+  return `<li><details class="st"${open ? ' open' : ''}><summary>${row}</summary><div class="reason">${l.reasons.map(esc).join('<br><br>')}</div></details></li>`;
+}
+
+function renderStatus() {
+  const list = $('#statusList'); const meta = $('#statusMeta');
+  const st = S.lineStatus;
+  if (!st) { list.innerHTML = `<li class="st-empty">${esc(S.lineStatusError || 'Loading line status…')}</li>`; meta.textContent = ''; return; }
+  const favs = P.prefs().favLines;
+  const issues = st.lines.filter((l) => l.tone === 'warn' || l.tone === 'alert');
+  let html = '';
+  if (favs.length) {
+    html = st.lines.filter((l) => favs.includes(l.id)).map((l) => statusRow(l)).join('');
+    const other = issues.filter((l) => !favs.includes(l.id)).length;
+    meta.textContent = `${other ? `${other} other line${other > 1 ? 's' : ''} with issues · ` : ''}Updated ${fmtTime(st.at)}${S.lineStatusError ? ' (refresh failed)' : ''}`;
+  } else {
+    html = issues.length ? issues.map((l) => statusRow(l)).join('')
+      : `<li class="st-empty">${st.lines.every((l) => l.tone === 'muted') ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</li>`;
+    meta.textContent = `Tap ☆ in All lines to pin your lines here · Updated ${fmtTime(st.at)}`;
+  }
+  list.innerHTML = html;
+}
+
+function openStatusSheet() {
+  openSheet('Line status', '<div id="statusSheet"></div>', () => renderStatusSheet());
+  sheet.dataset.kind = 'status';
+  sheet.addEventListener('close', () => { delete sheet.dataset.kind; }, { once: true });
+  refreshStatus();
+}
+
+function renderStatusSheet() {
+  const box = $('#statusSheet'); if (!box) return;
+  const st = S.lineStatus;
+  if (!st) { box.innerHTML = `<p class="meta">${esc(S.lineStatusError || 'Loading…')}</p>`; return; }
+  const byId = new Map(st.lines.map((l) => [l.id, l]));
+  box.innerHTML = `<p class="meta">Star your lines to see them on the home screen. Tap a line with a problem for details. Updated ${fmtTime(st.at)}.</p>`
+    + GROUPS.map(([g, ids]) => `<div class="status-group">${g}</div><ul class="status-list">${ids.map((id) => statusRow(byId.get(id), { star: true })).join('')}</ul>`).join('')
+    + '<p class="meta" style="margin-top:14px">Powered by TfL Open Data.</p>';
+  box.querySelectorAll('[data-star]').forEach((b) => {
+    b.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const id = b.dataset.star; const cur = P.prefs().favLines;
+      P.setPref('favLines', cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+      renderStatusSheet(); renderStatus();
+    };
+  });
 }
 
 // ---------- planning ----------
@@ -251,7 +317,7 @@ function taxiHtml() {
 // ---------- sheets ----------
 const sheet = $('#sheet');
 sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
-function openSheet(title, html, bind) { $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; bind?.($('#sheetBody')); if (!sheet.open) sheet.showModal(); }
+function openSheet(title, html, bind) { delete sheet.dataset.kind; $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; bind?.($('#sheetBody')); if (!sheet.open) sheet.showModal(); }
 
 function openLocationSheet() {
   openSheet('Where are you?', `
