@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.0 — 2026-12-21
+
+### Added — "Your quicker route ends soon"
+- When trains run all night on your route (e.g. Friday and Saturday Night Tube), LastCall now checks whether the all-night route is clearly slower than the one you'd take now (10+ min and 20%+ longer). If it is, it finds the last departure on the quicker route using the same search as the last train.
+- The overnight screen shows a card: leave-by time, lines, door-to-door time, and what the all-night route takes afterwards. "Count down to the quicker route" gives the usual countdown, reminders and Go mode for it, with a note on what's left if you miss it.
+- Tested against live TfL data for a Friday night: Paddington to Stratford, the Elizabeth line's last train at 00:22 (about 35 min), then the Central line all night (about 45 min).
+
 ## v1.9.0 — 2026-12-21
 
 ### Added

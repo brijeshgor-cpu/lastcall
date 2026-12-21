@@ -528,3 +528,9 @@ html.setup-open, html.ln-open { overflow: hidden; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .leave-now .ob-foot .primary { color: #2A1E05; } :root:not([data-theme="light"]) .leave-now[data-tone="risk"] .ob-foot .primary { color: #2B0806; } }
 :root[data-theme="dark"] .leave-now .ob-foot .primary { color: #2A1E05; }
 :root[data-theme="dark"] .leave-now[data-tone="risk"] .ob-foot .primary { color: #2B0806; }
+/* v1.10: quicker route ends (overnight service on a slower route) */
+.alt.fast-route { box-shadow: inset 0 0 0 1.5px var(--warn-edge); }
+.alt.fast-route h3 { color: var(--warn); }
+.alt.fast-route .big { font-size: 28px; margin: 2px 0 8px; }
+.alt.fast-route p { font-size: 14.5px; line-height: 1.45; margin: 6px 0 0; }
+.alt.fast-route button.primary { margin-top: 14px; background: var(--accent); color: var(--accent-ink); min-height: 54px; }

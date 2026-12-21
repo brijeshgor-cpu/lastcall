@@ -170,6 +170,26 @@ test('after the last train: missed result with night bus options', async () => {
   const night = await planNightOptions({ origin, dest, prefs, now, api });
   assert.equal(night[0].hasNightBus, true);
 });
+test('overnight on a slower route → warns when the quicker route ends', async () => {
+  const api = mockApi(makeMockNetwork({ nightService: true, nightExtra: 20 }));
+  const r = await planLastJourney({ origin, dest, prefs, now: at(2026, 12, 18, 23, 0), api });
+  assert.equal(r.kind, 'overnight');
+  assert.ok(r.fast, 'expected a quicker-route warning');
+  const lastB = r.fast.journey.legs.filter((l) => !l.isWalk).at(-1);
+  // Day timetable for line B ends at 00:20; the quick journey must use a departure at or before it.
+  assert.ok(lastB.dep <= at(2026, 12, 19, 0, 20), fmtTime(lastB.dep));
+  assert.ok(lastB.dep >= at(2026, 12, 19, 0, 5), `too early: ${fmtTime(lastB.dep)}`);
+  assert.ok(r.fast.extraMin >= 15 && r.fast.extraMin <= 25, String(r.fast.extraMin));
+  assert.ok(r.fast.journey.deadline.leave > at(2026, 12, 18, 23, 0));
+});
+
+test('overnight on the same route → no quicker-route warning', async () => {
+  const api = mockApi(makeMockNetwork({ nightService: true }));
+  const r = await planLastJourney({ origin, dest, prefs, now: at(2026, 12, 18, 23, 0), api });
+  assert.equal(r.kind, 'overnight');
+  assert.equal(r.fast, null);
+});
+
 test('continuous overnight service → no last-train countdown', async () => {
   const api = mockApi(makeMockNetwork({ nightService: true }));
   const r = await planLastJourney({ origin, dest, prefs, now: at(2026, 12, 19, 0, 30), api });

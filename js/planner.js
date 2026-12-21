@@ -80,7 +80,14 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
   ]);
   if (!p0.length) return missedResult();
   // Continuous overnight service (e.g. Night Tube): both late probes still find same-night trains.
-  if (nightCheck && pEnd.length && (pMid === null || pMid.length)) return overnightResult();
+  if (nightCheck && pEnd.length && (pMid === null || pMid.length)) {
+    // Night service runs all night, but often on a slower route (e.g. Night Tube instead of the line
+    // you'd normally take). Find when the quicker route stops, so you can choose to catch it.
+    onProgress('Checking when your quicker route ends');
+    let fast = null;
+    try { fast = await fasterRouteEnds(p0, pEnd, pMid); } catch (e) { if (e?.kind === 'rate') throw e; }
+    return overnightResult(fast);
+  }
 
   // k-ary search (3 parallel probes per round) for the last probe time that still yields a
   // same-night rail journey. Bracket shrinks 4× per round.
@@ -146,11 +153,51 @@ export async function planLastJourney({ origin, dest, prefs, now = Date.now(), a
     }));
   }
 
-  function overnightResult() {
+  async function fasterRouteEnds(pNow, pLate, pMidList) {
+    const mins = (j) => (j.arrival - j.start) / MIN;
+    const best = (list) => (list.length ? Math.min(...list.map(mins)) : Infinity);
+    const dayMin = best(pNow); const nightMin = best(pLate);
+    // Only worth a warning if the all-night route is clearly slower: 10+ min and 20%+ longer.
+    if (!Number.isFinite(dayMin) || !Number.isFinite(nightMin) || nightMin - dayMin < Math.max(10, dayMin * 0.2)) return null;
+    const limit = dayMin + (nightMin - dayMin) / 2;
+    const isFast = (j) => mins(j) <= limit;
+    const hasFast = (list) => (list || []).some(isFast);
+    // Same k-ary search as the last train, for the last time a quick journey still comes back.
+    let lo = now; let hi = lateProbe;
+    if (pMidList && hasFast(pMidList)) lo = midProbe; else if (pMidList) hi = midProbe;
+    while (hi - lo > CONFIG.searchResolutionMin * MIN) {
+      const step = (hi - lo) / 4;
+      const pts = [1, 2, 3].map((k) => lo + Math.round((k * step) / MIN) * MIN);
+      const rs = await Promise.all(pts.map((t) => safeProbe(from, t)));
+      let newLo = lo; let newHi = hi;
+      for (let k = 0; k < 3; k++) { if (hasFast(rs[k])) newLo = pts[k]; else { newHi = pts[k]; break; } }
+      if (newLo === lo && newHi === hi) break;
+      lo = newLo; hi = newHi;
+    }
+    for (let i = 0; i < CONFIG.refineSteps; i++) {
+      const quick = [...collected.values()].filter(isFast);
+      const before = Math.max(...quick.map((j) => j.firstDep));
+      await safeProbe(from, Math.max(...quick.map((j) => j.start)) + MIN);
+      if (Math.max(...[...collected.values()].filter(isFast).map((j) => j.firstDep)) <= before) break;
+      onProgress('Checking when your quicker route ends');
+    }
+    const ranked = await rankWithStatus([...collected.values()].filter(isFast), { prefs, now, api, notes });
+    const journey = ranked[0];
+    if (!journey) return null;
+    // The all-night route you'd be left with: the quickest journey late in the night (e.g. Night Tube).
+    const after = pLate.slice().sort((a, b) => mins(a) - mins(b))[0];
+    const lineNames = (j) => [...new Set(j.legs.filter((l) => !l.isWalk).map((l) => l.lineName).filter(Boolean))];
+    return {
+      journey, fastMin: Math.round(mins(journey)), nightMin: Math.round(mins(after)), extraMin: Math.round(mins(after) - mins(journey)),
+      nightLines: lineNames(after), fastLines: lineNames(journey), candidates: ranked, alternatives: pickAlternatives(ranked),
+    };
+  }
+
+  function overnightResult(fast = null) {
     const next = [...collected.values()].filter((j) => j.firstDep < now + 120 * MIN)
       .map((j) => ({ ...j, deadline: deadlineFor(j, prefs) })).filter((j) => j.deadline.latestPhysical > now)
       .sort((a, b) => a.deadline.leave - b.deadline.leave).slice(0, 4);
-    return { kind: 'overnight', serviceNight: sn, next, searchedAt: Date.now(), calls, log, notes };
+    return { kind: 'overnight', serviceNight: sn, next, fast, searchedAt: Date.now(), calls, log, notes };
   }
 
   function missedResult() {

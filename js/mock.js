@@ -11,6 +11,7 @@ export function makeMockNetwork(cfg = {}) {
     lineAalt: { id: 'piccadilly', name: 'Piccadilly', first: 5 * 60 + 39, last: 24 * 60 + 9, every: 10, ride: 7, from: 'Holborn Underground Station', fromId: '940GZZLUHBN' },
     lineB: { id: 'metropolitan', name: 'Metropolitan', first: 5 * 60 + 35, last: 24 * 60 + 20, every: 15, ride: 28, from: "King's Cross St. Pancras Underground Station", fromId: '940GZZLUKSX' },
     nightService: false, // true = continuous Night Tube style service
+    nightExtra: 0,       // with nightService: extra minutes on the line B ride once its day timetable ends
     delayMin: 0,
     ...cfg,
   };
@@ -56,13 +57,15 @@ export function mockApi(net = makeMockNetwork()) {
       let b = nextDep(net.lineB, aArr + net.interchangeWalk + 1, net.nightService);
       if (b == null) b = 24 * 60 + net.lineB.first;
       tb = b;
+      // nightExtra: after the day timetable ends, the all-night service takes longer (a slower route).
+      const ride = net.lineB.ride + (net.nightService && net.nightExtra && b > net.lineB.last ? net.nightExtra : 0);
       const E = (m) => serviceMinuteToEpoch(day, m);
       const legs = [];
       if (walk) legs.push(leg('walking', E(a - walk), E(a), { name: 'Your location' }, { name: lineA.from, id: lineA.fromId }, { distance: 620, access: 3, summary: `Walk to ${lineA.from}`, steps: [{ descriptionHeading: 'Continue along', description: 'Long Acre for 420 metres' }, { descriptionHeading: 'Turn left on to', description: 'James Street' }] }));
       legs.push(leg('tube', E(a) + net.delayMin * MIN, E(aArr) + net.delayMin * MIN, { name: lineA.from, id: lineA.fromId, platform: 'Westbound - Platform 1' }, { name: net.lineB.from, id: net.lineB.fromId }, { line: lineA, direction: 'Heathrow via King\'s Cross', delayMin: net.delayMin }));
       Object.assign(legs.at(-1), { interChangeDuration: String(net.interchangeWalk), interChangePosition: 'AFTER' }); // as TfL does
-      legs.push(leg('tube', E(tb), E(tb + net.lineB.ride), { name: net.lineB.from, id: net.lineB.fromId, platform: 'Platform 1' }, dest, { line: net.lineB, direction: 'Amersham' }));
-      out.push({ startDateTime: legs[0].departureTime, arrivalDateTime: legs.at(-1).arrivalTime, duration: Math.round((E(tb + net.lineB.ride) - E(a - walk)) / MIN), legs });
+      legs.push(leg('tube', E(tb), E(tb + ride), { name: net.lineB.from, id: net.lineB.fromId, platform: 'Platform 1' }, dest, { line: net.lineB, direction: 'Amersham' }));
+      out.push({ startDateTime: legs[0].departureTime, arrivalDateTime: legs.at(-1).arrivalTime, duration: Math.round((E(tb + ride) - E(a - walk)) / MIN), legs });
       t = a - walk + 1;
       if (a > 24 * 60 + 4 * 60) break;
     }

@@ -23,8 +23,9 @@ const params = new URLSearchParams(location.search);
 const MOCK = params.has('mock');
 let api = tfl; let clockOffset = 0;
 if (MOCK) {
-  const { mockApi } = await import('./mock.js');
-  api = mockApi();
+  const { mockApi, makeMockNetwork } = await import('./mock.js');
+  // ?night=20: continuous night service that takes 20 min longer once the day timetable ends.
+  api = mockApi(makeMockNetwork(params.has('night') ? { nightService: true, nightExtra: +params.get('night') || 0 } : {}));
   const atParam = params.get('at'); // e.g. ?mock=1&at=23:30
   if (atParam) {
     const [h, m] = atParam.split(':').map(Number); const p = londonParts(Date.now());
@@ -709,8 +710,19 @@ function stopActive() { S.stopCountdown?.(); S.stopMonitor?.(); S.stopCountdown 
 function showOvernight(r) {
   stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
   $('#otherTitle').textContent = 'Overnight services are running';
-  $('#otherSub').textContent = 'Trains continue through the night on your route, so there is no last-train deadline right now. These are the next suitable journeys. Night services usually run less often.';
-  $('#otherList').innerHTML = r.next.map((j) => nightOptionHtml(j, now())).join('') || '<p class="hero-sub">No journeys found in the next two hours.</p>';
+  $('#otherSub').textContent = r.fast
+    ? 'Trains run through the night on your route, so you won’t be stranded. But your quicker route stops soon, and the all-night route takes longer.'
+    : 'Trains continue through the night on your route, so there is no last-train deadline right now. These are the next suitable journeys. Night services usually run less often.';
+  const list = r.next.map((j) => nightOptionHtml(j, now())).join('') || '<p class="hero-sub">No journeys found in the next two hours.</p>';
+  $('#otherList').innerHTML = (r.fast ? fastRouteHtml(r.fast) + '<div class="label">All-night journeys</div>' : '') + list;
+  const btn = $('#fastGo');
+  if (btn) btn.onclick = () => {
+    // Count down to the quicker route, like a last train, and say what's left if it's missed.
+    const f = r.fast;
+    S.result = { kind: 'last', serviceNight: r.serviceNight, primary: f.journey, alternatives: f.alternatives, candidates: f.candidates, searchedAt: r.searchedAt,
+      notes: [...(r.notes || []), `Miss it and you can still get home all night${f.nightLines.length ? ` on the ${listLines(f.nightLines)}` : ''}, about ${f.nightMin} min door to door (${f.extraMin} min longer).`] };
+    S.chosenKey = null; showJourney(f.journey);
+  };
   $('#otherExtra').innerHTML = `<p class="meta">Checked ${fmtTime(r.searchedAt)} using the TfL Journey Planner.</p>`;
 }
 
@@ -731,6 +743,19 @@ async function showMissed(r, prev, tooLate = null) {
     const opts = await planNightOptions({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api });
     $('#otherList').innerHTML = opts.length ? `<div class="label">Verified by TfL Journey Planner</div>${opts.map((j) => nightOptionHtml(j, now())).join('')}` : '<p class="hero-sub">TfL found no bus or rail journeys right now.</p>';
   } catch (e) { $('#otherList').innerHTML = `<p class="hero-sub">${esc(errorText(e))}</p>`; }
+}
+
+const listLines = (ls) => { const n = ls.map((x) => (/\b(line|DLR|Tram)$/i.test(x) ? x : `${x} line`)); return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
+function fastRouteHtml(f) {
+  const j = f.journey; const left = j.deadline.leave - now();
+  const when = left > MIN_MS ? `Leave by ${fmtTime(j.deadline.leave)}` : 'Leave now';
+  const transit = j.legs.filter((l) => !l.isWalk);
+  return `<div class="alt fast-route" role="note"><h3>Your quicker route ends soon</h3>
+    <div class="big">${when}</div>
+    <p>${transit.map((l) => `<span class="line-tag" style="--lc:${lineColour(l.lineId, l.mode)}">${esc(l.lineName)}</span>`).join(' → ')}</p>
+    <p>For the ${fmtTime(j.firstDep)} from ${esc(cleanName(j.departureStation.name))}: about <b>${f.fastMin} min</b> door to door${left > MIN_MS ? ` (leave in ${esc(spoken(left))})` : ''}.</p>
+    <p>After that you can still get home all night${f.nightLines.length ? ` on the ${esc(listLines(f.nightLines))}` : ''}, but it takes about <b>${f.nightMin} min</b>, ${f.extraMin} min longer.</p>
+    <button class="primary" id="fastGo" type="button">Count down to the quicker route</button></div>`;
 }
 
 function firstTrainHtml(j) {
