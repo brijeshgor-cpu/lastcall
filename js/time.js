@@ -58,6 +58,21 @@ export function fmtCountdown(ms) {
   return `${neg ? '−' : ''}${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 
+/**
+ * Countdown for display: minutes are what people act on, so seconds only appear in the last 2 minutes.
+ * Rounds down, so the figure never promises more time than there is.
+ * Returns { num, unit, text } e.g. { num: '23', unit: 'min' }, { num: '1 h 40', unit: 'min' }, { num: '1:42', unit: '' }.
+ */
+export function fmtLeft(ms) {
+  if (ms <= 0) return { num: '0', unit: 'min', text: '0 min' };
+  const s = Math.floor(ms / 1000);
+  if (s < 120) { const v = `${Math.floor(s / 60)}:${pad(s % 60)}`; return { num: v, unit: '', text: `${v} min` }; }
+  const m = Math.floor(s / 60);
+  if (m < 60) return { num: String(m), unit: 'min', text: `${m} min` };
+  const v = `${Math.floor(m / 60)} h ${pad(m % 60)}`;
+  return { num: v, unit: 'min', text: `${Math.floor(m / 60)} h ${m % 60} min` };
+}
+
 export function fmtDuration(min) {
   min = Math.round(min);
   if (min < 60) return `${min} min`;

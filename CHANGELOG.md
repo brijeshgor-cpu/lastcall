@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2 — 2026-12-21
+
+### Changed — redesigned interface
+- **Countdown** now reads "Leave in 23 min · by 00:04" inside a ring that empties over the final hour and turns amber, then red. Hours show as "1 h 40 min"; seconds appear only in the last 2 minutes. Figures round down, so they never promise more time than there is.
+- **Journey screen**: the route is a single row of line-coloured pills, followed by three key facts (Train, Walk, Arrive). The full timeline sits behind "Step-by-step journey". Reminder, Alternatives and "I'm leaving now" share a fixed bottom bar, and Refresh and Share moved to the top bar.
+- **Home**: one From → To card, one-tap chips for saved and recent stations, and pinned lines shown as tiles with problem lines outlined.
+- **Leaving now**: a large countdown on a card that turns amber or red when you're running late, a progress bar from leaving to the train, a next-train card with the live platform, and steps as a done/now/next checklist. Other departures are under "More departures".
+- Matching light theme. Line pills pick dark or white text by contrast, so Circle, Jubilee and Waterloo & City stay readable.
+- Mockup: `docs/mockups/redesign.png`.
+
 ## v1.1.1 — 2026-12-21
 
 ### Fixed

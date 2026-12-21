@@ -1,6 +1,6 @@
 // "I'm leaving now" mode: what to do next on the way to the first train.
-import { fmtTime, fmtCountdown } from './time.js';
-import { esc, cleanName, lineTag, metres } from './ui.js';
+import { fmtTime, fmtLeft } from './time.js';
+import { esc, cleanName, lineTag, lpill, metres } from './ui.js';
 
 const MIN = 60_000;
 const fmtSpare = (m) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
@@ -21,9 +21,14 @@ export function relevantArrivals(j, preds, now) {
   const platform = (byTime || byDest)?.platformName;
   const list = platform ? onLine.filter((p) => p.platformName === platform) : onLine;
   return { platform: platform || '', trains: list.slice(0, 4), matchedPlanned: byTime || null };
-}
+}const TICK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
+const ARROW = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
-export function goHtml(j, now, live) {
+/**
+ * Everything the "leaving now" screen shows, from absolute timestamps.
+ * startedAt: when the user pressed "I'm leaving now" (start of the progress bar).
+ */
+export function goHtml(j, now, live, startedAt = now) {
   const leg = j.firstLeg;
   const trainAt = live?.matchedPlanned?.at || leg.dep;
   const toTrain = trainAt - now;
@@ -31,21 +36,28 @@ export function goHtml(j, now, live) {
   const spare = Math.round((trainAt - reachAt) / MIN);
   let tone = 'ok'; let advice;
   if (toTrain <= 0) { tone = 'alert'; advice = 'This train has left. Check the next departures below or refresh your journey.'; }
-  else if (spare < 0) { tone = 'alert'; advice = `At your walking pace you would reach the platform about ${-spare} min after this train leaves. Hurry, or refresh for the next option.`; }
+  else if (spare < 0) { tone = 'alert'; advice = `At your walking pace you'd reach the platform about ${-spare} min after this train leaves. Hurry, or refresh for the next option.`; }
   else if (spare < 3) { tone = 'warn'; advice = `Tight: about ${spare} min spare at the platform. Keep moving.`; }
-  else if (spare > 45) advice = `No rush: walking now gets you there about ${fmtSpare(spare)} early. Your countdown will be more useful nearer the time.`;
-  else advice = `Walk now and you'll be on the platform about ${spare} min before it leaves.`;
+  else if (spare > 45) advice = `No rush. Walking now gets you there about ${fmtSpare(spare)} early.`;
+  else advice = `On track. Walk now and you'll be on the platform ${spare} min before it leaves.`;
 
   const steps = [];
-  steps.push({ t: now, text: `Walk to <strong>${esc(cleanName(j.departureStation.name))}</strong>`, sub: `${metres(j.accessWalkM)} · about ${Math.round(j.accessWalkMin)} min${j.stationAccessMin ? ` incl. ${j.stationAccessMin} min inside the station` : ''}`, detail: (j.accessSteps || []) });
+  steps.push({ t: now, text: `Walk to ${esc(cleanName(j.departureStation.name))}`, sub: `${metres(j.accessWalkM)} · about ${Math.round(j.accessWalkMin)} min${j.stationAccessMin ? ` incl. ${j.stationAccessMin} min inside the station` : ''}`, detail: (j.accessSteps || []) });
   const transit = j.legs.filter((l) => !l.isWalk);
   transit.forEach((l, i) => {
     const plat = i === 0 ? (live?.platform || l.from.platform) : l.from.platform;
-    steps.push({ t: l.dep, text: `${i === 0 ? 'Board' : `At ${esc(cleanName(l.from.name))}, change to`} ${lineTag(l)}`, sub: [l.direction && `towards ${esc(cleanName(l.direction))}`, plat && esc(plat), `departs ${fmtTime(l.dep)}`].filter(Boolean).join(' · ') });
-    if (i === transit.length - 1) steps.push({ t: j.arrival, text: `Arrive at <strong>${esc(cleanName(l.to.name))}</strong>`, sub: `about ${fmtTime(j.arrival)}` });
+    steps.push({ t: l.dep, text: `${i === 0 ? 'Board' : `At ${esc(cleanName(l.from.name))}, change to`} ${lineTag(l)}`, sub: [l.direction && `towards ${esc(cleanName(l.direction))}`, plat && esc(plat)].filter(Boolean).join(' · ') });
+    if (i === transit.length - 1) steps.push({ t: j.arrival, text: `Arrive at ${esc(cleanName(l.to.name))}`, sub: '' });
   });
   // Current step: the last one whose time has come (walking is current until the first train leaves).
   let current = 0; steps.forEach((s, i) => { if (i > 0 && now >= s.t - 60_000) current = i; });
+
+  const platform = live?.platform || leg.from.platform || '';
+  const platNum = (/(\d+[A-Z]?)\s*$/i.exec(platform) || [])[1];
+  const following = live?.trains?.find((p) => p.at > trainAt + 30_000);
+  const next = `<div class="next-top"><span>${live?.matchedPlanned ? 'Your train' : 'Planned train'}</span>${live?.matchedPlanned ? `<span class="livedot">Live · ${fmtTime(live.at)}</span>` : '<span>Timetable</span>'}</div>
+    <div class="next-row">${lpill(leg)}<span class="t">${fmtTime(trainAt)}</span>${platNum ? `<div class="plat"><b>${esc(platNum)}</b><span>Platform</span></div>` : ''}</div>
+    <div class="d">${[leg.direction && `Towards ${esc(cleanName(leg.direction))}`, !platNum && platform && esc(platform), following && `following train ${fmtTime(following.at)}`].filter(Boolean).join(' · ') || `From ${esc(cleanName(j.departureStation.name))}`}</div>`;
 
   const trains = live === null ? '<p class="meta">Checking live departures…</p>'
     : live?.unsupported ? '<p class="meta">Live departures are not available for this service. Times are from the timetable.</p>'
@@ -57,12 +69,16 @@ export function goHtml(j, now, live) {
         }).join('')}</ul><p class="meta">${esc(live.platform || 'All platforms')} · live from TfL · updated ${fmtTime(live.at)}</p>`
           : '<p class="meta">No live departures listed for this line right now.</p>';
 
+  const left = fmtLeft(toTrain);
+  const span = Math.max(MIN, trainAt - startedAt);
   return {
     tone,
-    count: toTrain > 0 ? fmtCountdown(toTrain) : '00:00:00',
-    label: `${leg.lineName}${leg.mode === 'tube' ? ' line' : ''} from ${cleanName(j.departureStation.name)} at ${fmtTime(trainAt)}${live?.matchedPlanned ? ' (live)' : ''}`,
+    num: toTrain > 0 ? left.num : '0', unit: left.unit || '',
     advice,
-    steps: steps.map((s, i) => `<li class="${i < current ? 'done' : i === current ? 'now' : ''}"><span class="t">${fmtTime(s.t)}</span><span class="what">${s.text}${s.sub ? `<small>${s.sub}</small>` : ''}${i === current && s.detail?.length ? `<details><summary>Show walking directions</summary><ol class="steps">${s.detail.map((d) => `<li>${esc(d)}</li>`).join('')}</ol></details>` : ''}</span></li>`).join(''),
+    progress: Math.min(1, Math.max(0, (now - startedAt) / span)),
+    fromLabel: `Left ${fmtTime(startedAt)}`, toLabel: `Train ${fmtTime(trainAt)}`,
+    next,
+    steps: steps.map((s, i) => `<li class="${i < current ? 'done' : i === current ? 'now' : ''}"><span class="x">${i < current ? TICK : i === current ? ARROW : ''}</span><span>${s.text}${s.sub ? `<small>${s.sub}</small>` : ''}${i === current && s.detail?.length ? `<details><summary>Walking directions</summary><ol class="steps">${s.detail.map((d) => `<li>${esc(d)}</li>`).join('')}</ol></details>` : ''}</span><span class="t">${fmtTime(s.t)}</span></li>`).join(''),
     trains,
   };
 }

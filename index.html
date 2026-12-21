@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>LastCall</title>
   <meta name="description" content="Enjoy your night. Know when to leave. The last-train companion for London.">
-  <meta name="theme-color" content="#0E1524" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0A0E15" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#F6F5F1" media="(prefers-color-scheme: light)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,12 +18,13 @@
 <body>
   <div id="app" class="app">
     <header class="top">
-      <div class="brand" aria-label="LastCall"><span class="logo-dot" aria-hidden="true"></span>LastCall</div>
+      <div class="brand" id="brand" aria-label="LastCall"><span class="logo-dot" aria-hidden="true"></span>LastCall</div>
+      <button id="btnBackTop" class="back" type="button" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span id="backText">Back</span></button>
       <div class="top-right">
         <button id="dataStatus" class="pill" type="button" hidden></button>
-        <button id="btnSettings" class="icon-btn" type="button" aria-label="Settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-        </button>
+        <button id="btnRefresh" class="ib" type="button" aria-label="Refresh journey" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+        <button id="btnShare" class="ib" type="button" aria-label="Share plan" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>
+        <button id="btnSettings" class="ib" type="button" aria-label="Settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       </div>
     </header>
 
@@ -31,27 +32,27 @@
 
     <!-- HOME -->
     <main id="viewHome" class="view">
-      <section class="field">
-        <div class="label">From</div>
-        <button id="btnLocation" class="row-btn" type="button">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
-          <span id="locText" class="row-main">Current location</span>
-          <span id="locSub" class="row-sub"></span>
+      <h1 class="greet">Heading home<br><span>tonight?</span></h1>
+
+      <section class="card route" aria-label="Journey">
+        <span class="route-line" aria-hidden="true"></span>
+        <button id="btnLocation" class="route-row" type="button">
+          <span class="dot on" aria-hidden="true"></span>
+          <span class="route-txt"><span class="k">From</span><span id="locText" class="v">Current location</span><span id="locSub" class="s"></span></span>
+          <svg class="i muted" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
         </button>
+        <label class="route-row to">
+          <span class="dot" aria-hidden="true"></span>
+          <span class="route-txt"><span class="k">To</span><input id="destInput" class="v" type="search" autocomplete="off" enterkeyhint="search" placeholder="Destination station" aria-label="Destination station" aria-controls="destList" aria-autocomplete="list"></span>
+          <svg class="i muted" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </label>
       </section>
+      <ul id="destList" class="list" role="listbox"></ul>
+      <div id="chips" class="chips"></div>
 
-      <section class="field">
-        <div class="label">To</div>
-        <div class="search">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="destInput" type="search" autocomplete="off" enterkeyhint="search" placeholder="Destination station" aria-label="Destination station" aria-controls="destList" aria-autocomplete="list">
-        </div>
-        <ul id="destList" class="list" role="listbox"></ul>
-      </section>
-
-      <section class="field" id="statusSection" aria-labelledby="statusLabel">
-        <div class="label-row"><span class="label" id="statusLabel">Line status</span><button id="btnAllLines" class="link small" type="button">All lines ›</button></div>
-        <ul class="status-list" id="statusList"><li class="st-empty">Loading line status…</li></ul>
+      <section id="statusSection" aria-labelledby="statusLabel">
+        <div class="sec"><h2 id="statusLabel">Your lines</h2><button id="btnAllLines" class="link small" type="button">All lines ›</button></div>
+        <div class="tiles" id="statusList"><div class="tile-empty">Loading line status…</div></div>
         <div class="status-meta" id="statusMeta"></div>
       </section>
 
@@ -62,51 +63,55 @@
 
     <!-- JOURNEY -->
     <main id="viewJourney" class="view" hidden>
-      <button id="btnBack" class="link back" type="button">‹ Change</button>
       <section class="hero" id="hero">
-        <div class="hero-label" id="heroLabel">Time left before you need to leave</div>
-        <div class="count" id="count" aria-live="off">--:--:--</div>
-        <div class="leave-by" id="leaveBy"></div>
-        <div class="status-msg" id="statusMsg" aria-live="polite"></div>
+        <div class="ring" id="ring">
+          <svg viewBox="0 0 250 250" aria-hidden="true"><circle class="ring-bg" cx="125" cy="125" r="114"/><circle class="ring-fg" id="ringFg" cx="125" cy="125" r="114" pathLength="100"/></svg>
+          <div class="ring-in">
+            <div class="ring-lb" id="heroLabel">Leave in</div>
+            <div class="ring-big" id="count" aria-live="off">--</div>
+            <div class="ring-sub" id="leaveBy"></div>
+          </div>
+        </div>
+        <div class="verdict" id="statusMsg" aria-live="polite"></div>
       </section>
       <div id="change" class="change" role="alert" hidden></div>
-      <dl class="summary" id="summary"></dl>
-      <ol class="timeline" id="timeline"></ol>
+      <div class="strip" id="strip"></div>
       <div id="warnings" class="warnings"></div>
+      <div class="facts" id="summary"></div>
+      <details class="tl" id="tlBox">
+        <summary><span>Step-by-step journey</span><span class="tl-n" id="tlCount"></span></summary>
+        <ol class="timeline" id="timeline"></ol>
+      </details>
       <p class="meta" id="meta"></p>
-      <button id="btnGo" class="primary go-btn" type="button">I'm leaving now</button>
-      <div class="actions">
-        <button id="btnRemind" class="secondary" type="button">Reminder</button>
-        <button id="btnAlts" class="secondary" type="button">Alternatives</button>
-        <button id="btnRefresh" class="secondary" type="button">Refresh</button>
-        <button id="btnShare" class="secondary" type="button">Share</button>
+      <div class="dock">
+        <button id="btnRemind" class="sq" type="button" aria-label="Reminders"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></button>
+        <button id="btnAlts" class="sq" type="button" aria-label="Alternative journeys"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg></button>
+        <button id="btnGo" class="primary" type="button">I'm leaving now</button>
       </div>
     </main>
 
     <!-- ON THE WAY -->
     <main id="viewGo" class="view" hidden>
-      <button id="btnGoBack" class="link back" type="button">‹ Back to countdown</button>
-      <section class="hero" id="goHero">
-        <div class="hero-label">Your train leaves in</div>
-        <div class="count" id="goCount">--:--:--</div>
-        <div class="leave-by" id="goLabel"></div>
-        <div class="status-msg" id="goAdvice" aria-live="polite"></div>
+      <section class="go-hero" id="goHero">
+        <div class="go-lb">Your train leaves in</div>
+        <div class="go-big" id="goCount">--</div>
+        <div class="go-adv" id="goAdvice" aria-live="polite"></div>
+        <div class="go-bar"><i id="goBar"></i></div>
+        <div class="go-bar-l"><span id="goFrom"></span><span id="goTo"></span></div>
       </section>
       <div id="goChange" class="change" role="alert" hidden></div>
-      <div class="label" style="margin-top:18px">Next steps</div>
-      <ol class="timeline go-steps" id="goSteps"></ol>
-      <div class="label" style="margin-top:8px">Live departures</div>
-      <div id="goTrains"></div>
-      <div class="actions go-actions">
-        <a id="goMaps" class="secondary btn-link" target="_blank" rel="noopener">Walking directions</a>
-        <button id="goRefresh" class="secondary" type="button">Refresh</button>
+      <section class="card next" id="goNext"></section>
+      <ol class="card checklist" id="goSteps"></ol>
+      <details class="card more" id="goMore"><summary>More departures</summary><div id="goTrains"></div></details>
+      <div class="dock">
+        <button id="goRefresh" class="sq" type="button" aria-label="Refresh live times"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+        <a id="goMaps" class="secondary btn-link" target="_blank" rel="noopener">Open walking route in Maps</a>
       </div>
     </main>
 
     <!-- OVERNIGHT / MISSED -->
     <main id="viewOther" class="view" hidden>
-      <button id="btnBack2" class="link back" type="button">‹ Change</button>
-      <section class="hero"><div class="hero-title" id="otherTitle"></div><p class="hero-sub" id="otherSub"></p></section>
+      <section class="hero-text"><h1 class="hero-title" id="otherTitle"></h1><p class="hero-sub" id="otherSub"></p></section>
       <div id="otherList"></div>
       <div id="otherExtra"></div>
     </main>

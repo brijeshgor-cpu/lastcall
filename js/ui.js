@@ -13,19 +13,38 @@ export function lineTag(leg) {
   return `<span class="line-tag" style="--lc:${lineColour(leg.lineId, leg.mode)}">${esc(name.replace(/ line line$/, ' line'))}</span>`;
 }
 
-export function summaryHtml(j, destName, prefs) {
-  const p = j.deadline.parts;
+/** Dark or white text for a line colour, by relative luminance (Circle, Jubilee, Waterloo & City need dark). */
+export function inkFor(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff';
+  const [r, g, b] = [0, 2, 4].map((i) => { const c = parseInt(m[1].slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.36 ? '#12161D' : '#fff';
+}
+
+export function lpill(leg) {
+  const c = lineColour(leg.lineId, leg.mode);
+  const name = leg.isBus ? `Bus ${leg.lineName}` : leg.lineName || MODE_NAMES[leg.mode];
+  return `<span class="lpill" style="--lc:${c};--lci:${inkFor(c)}">${esc(name)}</span>`;
+}
+
+const WALK_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4M7 12l3-4 4 1 2 4"/></svg>';
+
+/** One-line route: walk minutes › line pills › arrival time. */
+export function stripHtml(j) {
+  const parts = [`<span class="seg-walk" aria-label="${Math.round(j.accessWalkMin)} minute walk">${WALK_ICON}${Math.round(j.accessWalkMin)}</span>`];
+  j.legs.filter((l) => !l.isWalk).forEach((l) => parts.push(lpill(l)));
+  parts.push(`<span class="end">${fmtTime(j.arrival)}</span>`);
+  return parts.join('<span class="arr" aria-hidden="true">›</span>');
+}
+
+/** Three key facts: first train, walk, arrival. */
+export function factsHtml(j) {
+  const live = j.live.firstConfirmed ? ' <span class="livedot">Live</span>' : '';
   const rows = [
-    ['Leave by', fmtTime(j.deadline.leave)],
-    ['From', cleanName(j.departureStation.name)],
-    ['First train', `${fmtTime(j.firstDep)}${j.live.firstConfirmed ? ' · live' : ''}`],
-    ['Arrive', `${fmtTime(j.arrival)} · ${esc(cleanName(destName))}`],
-    ['Changes', j.changes === 0 ? 'Direct' : String(j.changes)],
-    ['Walk', `${metres(j.accessWalkM)} · ${Math.round(j.accessWalkMin)} min${j.accessWalkApprox ? ' (approx.)' : ''}`],
-    ['Safety buffer', `${p.buffer} min`],
+    ['Train', fmtTime(j.firstDep), cleanName(j.departureStation.name), live],
+    ['Walk', `${Math.round(j.accessWalkMin)} min`, `${metres(j.accessWalkM)}${j.accessWalkApprox ? ' approx.' : ''}`, ''],
+    ['Arrive', fmtTime(j.arrival), j.changes === 0 ? 'Direct' : `${j.changes} change${j.changes > 1 ? 's' : ''}`, ''],
   ];
-  if (p.event) rows.push(['Event allowance', `${p.event} min`]);
-  return rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  return rows.map(([k, v, sub, extra]) => `<div class="fact"><div class="k">${k}${extra}</div><div class="v">${esc(v)}</div><div class="s">${esc(sub)}</div></div>`).join('');
 }
 
 export function timelineHtml(j, destName) {
@@ -53,7 +72,7 @@ export function timelineHtml(j, destName) {
 
 export function warningsHtml(j, extra = []) {
   const ws = [...j.warnings, ...extra];
-  return ws.map((w) => `<div class="w ${w.kind === 'closure' ? 'closure' : ''}">${w.line ? `<strong>${esc(w.line)}:</strong> ` : ''}${esc(w.text)}</div>`).join('');
+  return ws.map((w) => `<div class="w ${w.kind === 'closure' ? 'closure' : w.kind === 'note' ? 'note' : ''}">${w.line ? `<strong>${esc(w.line)}:</strong> ` : ''}${esc(w.text)}</div>`).join('');
 }
 
 export function altHtml(o, destName) {

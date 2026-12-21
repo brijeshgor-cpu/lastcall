@@ -1,7 +1,7 @@
 // Engine tests. All transport data here is MOCK (synthetic, TfL-shaped) — not real services.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { londonToEpoch, parseTfl, serviceNight, fmtTime, londonOffset, toTflLocal, fmtCountdown } from '../js/time.js';
+import { londonToEpoch, parseTfl, serviceNight, fmtTime, londonOffset, toTflLocal, fmtCountdown, fmtLeft } from '../js/time.js';
 import { normaliseJourney } from '../js/journey-model.js';
 import { deadlineFor, statusAt } from '../js/deadline.js';
 import { planLastJourney, planNightOptions, compareJourneys, pickAlternatives } from '../js/planner.js';
@@ -42,6 +42,14 @@ test('service night: 00:30 Saturday belongs to Friday night', () => {
 test('bank holiday context', () => {
   assert.equal(serviceNight(at(2026, 12, 25, 22, 0)).bankHoliday, 'Christmas Day');
   assert.equal(serviceNight(at(2026, 12, 27, 22, 0)).nextIsBankHoliday, 'Boxing Day (substitute)');
+});
+test('display countdown: minutes, hours, seconds only at the end, rounded down', () => {
+  assert.equal(fmtLeft(23 * MIN + 59_000).text, '23 min');
+  assert.equal(fmtLeft(100 * MIN).num, '1 h 40');
+  assert.equal(fmtLeft(65 * MIN).num, '1 h 05');
+  assert.equal(fmtLeft(102_000).num, '1:42');
+  assert.equal(fmtLeft(120_000).num, '2');
+  assert.equal(fmtLeft(-5).text, '0 min');
 });
 test('countdown formatting', () => { assert.equal(fmtCountdown(84 * MIN), '01:24:00'); assert.equal(fmtCountdown(-61_000), '−00:01:01'); });
 

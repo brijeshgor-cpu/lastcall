@@ -1,7 +1,7 @@
 // LastCall controller: wires services to the interface.
 import * as tfl from './tfl.js';
 import { CONFIG, setApiBase } from './config.js';
-import { fmtTime, fmtCountdown, londonParts, londonToEpoch } from './time.js';
+import { fmtTime, fmtLeft, londonParts, londonToEpoch } from './time.js';
 import { planLastJourney, planNightOptions, planFirstTrain, PACE } from './planner.js';
 import { goHtml, relevantArrivals } from './go.js';
 import { deadlineFor, statusAt } from './deadline.js';
@@ -15,7 +15,7 @@ import * as P from './prefs.js';
 import { APP_VERSION } from './version.js';
 import { fetchStatus, GROUPS } from './status.js';
 import { lineColour } from './lines.js';
-import { $, esc, cleanName, summaryHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
+import { $, esc, cleanName, factsHtml, stripHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
 
 // ---------- mock mode (development only, always bannered) ----------
 const params = new URLSearchParams(location.search);
@@ -33,10 +33,10 @@ if (MOCK) {
 const now = () => Date.now() + clockOffset;
 
 // ---------- state ----------
-const S = { going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+const S = { view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
-$('#appVersion').textContent = `LastCall v${APP_VERSION}`;
+$('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`;
 applyTheme();
 if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
 registerSW();
@@ -50,7 +50,7 @@ async function init() {
   const def = P.defaultDestination();
   const pre = def?.station || P.prefs().recent[0]; // default home, else the last station used
   if (pre) setDest(pre);
-  renderDestList('');
+  renderChips();
   if (!navigator.onLine) {
     const c = P.cachedResult();
     if (c?.result?.primary) { S.dest = c.dest; S.result = c.result; S.cached = true; showJourney(pickPrimary()); return; }
@@ -70,17 +70,25 @@ function bindHome() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.lineStatus && Date.now() - S.lineStatus.at > 60_000) refreshStatus(); });
   let t = 0;
   $('#destInput').addEventListener('input', (e) => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(() => renderDestList(q), 220); });
-  $('#destInput').addEventListener('focus', () => renderDestList($('#destInput').value.trim()));
+  $('#destInput').addEventListener('focus', () => { const q = $('#destInput').value.trim(); if (S.dest && q === cleanName(S.dest.name)) $('#destInput').select(); else renderDestList(q); });
+  $('#destInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#destList').innerHTML = ''; e.target.blur(); } });
+}
+
+// Saved places first, then recent stations: one tap to set the destination.
+function renderChips() {
+  const pr = P.prefs(); const seen = new Set(); const items = [];
+  for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label, home: sv.label === 'Home' }); } }
+  for (const r of pr.recent) { if (items.length >= 5) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name) }); } }
+  const HOME = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>';
+  const PIN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+  const box = $('#chips');
+  box.innerHTML = items.map((it, i) => `<button class="chip-btn" type="button" data-i="${i}" aria-pressed="${S.dest?.icsId === it.s.icsId}" title="${esc(cleanName(it.s.name))}">${it.home ? HOME : PIN}${esc(it.label)}</button>`).join('');
+  box.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => { setDest(items[+b.dataset.i].s); $('#destList').innerHTML = ''; }; });
 }
 
 async function renderDestList(q) {
   const list = $('#destList');
-  if (q.length < 2) {
-    const prefs = P.prefs(); let html = '';
-    if (prefs.saved.length) html += `<li class="group">Saved</li>` + prefs.saved.map((s) => stationLi(s.station, `${s.label}${s.isDefault ? ' · default' : ''}`)).join('');
-    if (prefs.recent.length) html += `<li class="group">Recent</li>` + prefs.recent.map((s) => stationLi(s)).join('');
-    list.innerHTML = html; bindStationLis(list, [...prefs.saved.map((s) => s.station), ...prefs.recent]); return;
-  }
+  if (q.length < 2) { list.innerHTML = ''; return; }
   try {
     const res = await api.searchStations(q);
     list.innerHTML = res.length ? res.map((s) => stationLi(s)).join('') : '<li class="group">No matching London stations</li>';
@@ -98,7 +106,7 @@ function modeShort(m) { return ({ tube: 'Tube', overground: 'Overground', 'eliza
 
 function setDest(s) {
   S.dest = s; $('#destInput').value = cleanName(s.name); $('#btnFind').disabled = false;
-  $('#homeNote').textContent = '';
+  $('#homeNote').textContent = ''; $('#destInput').blur(); renderChips();
 }
 
 function setOrigin(o) {
@@ -137,23 +145,30 @@ function statusRow(l, { star = false, open = false } = {}) {
   return `<li><details class="st"${open ? ' open' : ''}><summary>${row}</summary><div class="reason">${l.reasons.map(esc).join('<br><br>')}</div></details></li>`;
 }
 
+function statusTile(l) {
+  return `<button class="tile ${l.tone}" type="button" data-line="${l.id}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
+}
+
 function renderStatus() {
   const list = $('#statusList'); const meta = $('#statusMeta');
   const st = S.lineStatus;
-  if (!st) { list.innerHTML = `<li class="st-empty">${esc(S.lineStatusError || 'Loading line status…')}</li>`; meta.textContent = ''; return; }
   const favs = P.prefs().favLines;
+  $('#statusLabel').textContent = favs.length ? 'Your lines' : 'Line status';
+  if (!st) { list.innerHTML = `<div class="tile-empty">${esc(S.lineStatusError || 'Loading line status…')}</div>`; meta.textContent = ''; return; }
   const issues = st.lines.filter((l) => l.tone === 'warn' || l.tone === 'alert');
+  const allClosed = st.lines.every((l) => l.tone === 'muted');
   let html = '';
   if (favs.length) {
-    html = st.lines.filter((l) => favs.includes(l.id)).map((l) => statusRow(l)).join('');
+    html = st.lines.filter((l) => favs.includes(l.id)).map(statusTile).join('');
     const other = issues.filter((l) => !favs.includes(l.id)).length;
-    meta.textContent = `${other ? `${other} other line${other > 1 ? 's' : ''} with issues · ` : ''}Updated ${fmtTime(st.at)}${S.lineStatusError ? ' (refresh failed)' : ''}`;
+    meta.textContent = `${other ? `${other} other line${other > 1 ? 's have' : ' has'} problems` : allClosed ? 'Most lines have closed for the night' : 'Every other line: good service'} · updated ${fmtTime(st.at)}${S.lineStatusError ? ' (refresh failed)' : ''}`;
   } else {
-    html = issues.length ? issues.map((l) => statusRow(l)).join('')
-      : `<li class="st-empty">${st.lines.every((l) => l.tone === 'muted') ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</li>`;
-    meta.textContent = `Tap ☆ in All lines to pin your lines here · Updated ${fmtTime(st.at)}`;
+    html = issues.length ? issues.map(statusTile).join('')
+      : `<div class="tile-empty ${allClosed ? '' : 'ok'}">${allClosed ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</div>`;
+    meta.textContent = `Star lines in All lines to pin them here · updated ${fmtTime(st.at)}`;
   }
   list.innerHTML = html;
+  list.querySelectorAll('[data-line]').forEach((b) => { b.onclick = openStatusSheet; });
 }
 
 function openStatusSheet() {
@@ -226,9 +241,11 @@ function errorText(e) {
 
 // ---------- journey screen ----------
 function bindJourney() {
-  $('#btnBack').onclick = $('#btnBack2').onclick = () => { endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home'); };
+  $('#btnBackTop').onclick = () => {
+    if (S.view === 'go') { endGo(); showView('journey'); return; }
+    endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home');
+  };
   $('#btnGo').onclick = startGo;
-  $('#btnGoBack').onclick = () => { endGo(); showView('journey'); };
   $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
   $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
   $('#btnAlts').onclick = openAlternatives;
@@ -244,8 +261,10 @@ function showJourney(j, changeMsg) {
   showView(S.going ? 'go' : 'journey');
   syncPush();
   if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
-  $('#summary').innerHTML = summaryHtml(S.journey, S.dest.name);
+  $('#strip').innerHTML = stripHtml(S.journey);
+  $('#summary').innerHTML = factsHtml(S.journey);
   $('#timeline').innerHTML = timelineHtml(S.journey, S.dest.name);
+  $('#tlCount').textContent = `${$('#timeline').children.length} steps`;
   const notes = (S.result.notes || []).map((t) => ({ kind: 'note', text: t }));
   if (!S.journey.stepFreeKnown && P.effectivePrefs(S.dest).stepFree) notes.push({ kind: 'note', text: 'Step-free access could not be confirmed for every leg from TfL data. Check before travelling.' });
   if (S.journey.accessWalkApprox) notes.push({ kind: 'note', text: 'Walking time is an approximate estimate (no walking route available). Consider a larger safety buffer.' });
@@ -268,26 +287,35 @@ function tick(t) {
   const j = S.journey; if (!j) return;
   const st = statusAt(now(), j.deadline);
   const hero = $('#hero'); hero.dataset.tone = st.tone;
+  const big = (ms) => { const f = fmtLeft(ms); return `${esc(f.num)}${f.unit ? `<small>${f.unit}</small>` : ''}`; };
+  let frac;
   if (st.id === 'atRisk') {
-    $('#heroLabel').textContent = 'Spare time left to still make this train';
-    $('#count').textContent = fmtCountdown(st.physicalMarginMs);
-    $('#leaveBy').textContent = `Planned leave time ${fmtTime(j.deadline.leave)} has passed`;
+    $('#heroLabel').textContent = 'Spare to still make it';
+    $('#count').innerHTML = big(st.physicalMarginMs);
+    $('#leaveBy').textContent = `Leave time ${fmtTime(j.deadline.leave)} has passed`;
+    frac = st.physicalMarginMs / Math.max(MIN_MS, (j.deadline.latestPhysical - j.deadline.leave));
   } else if (st.id === 'gone') {
     $('#heroLabel').textContent = 'Journey no longer possible';
-    $('#count').textContent = '--:--:--';
+    $('#count').textContent = '—';
     $('#leaveBy').textContent = 'Searching for alternatives…';
+    frac = 0;
     if (now() - S.lastReplan > 60_000 && !S.cached) plan({ reason: 'You can no longer reach your planned train in time.' });
   } else {
-    $('#heroLabel').textContent = 'Time left before you need to leave';
-    $('#count').textContent = fmtCountdown(Math.max(0, st.left));
-    $('#leaveBy').textContent = `Leave by ${fmtTime(j.deadline.leave)}`;
+    $('#heroLabel').textContent = st.left > 0 ? 'Leave in' : 'Leave';
+    if (st.left > 0) $('#count').innerHTML = big(st.left); else $('#count').textContent = 'Now';
+    $('#leaveBy').textContent = `by ${fmtTime(j.deadline.leave)}`;
+    frac = st.left / (60 * MIN_MS); // the ring starts emptying in the final hour
   }
-  $('#statusMsg').textContent = st.msg;
+  $('#ringFg').style.strokeDashoffset = String(100 - Math.round(Math.min(1, Math.max(0, frac)) * 100));
+  const p = j.deadline.parts; const extra = p.buffer + p.event;
+  $('#statusMsg').innerHTML = `<b>${esc(st.msg)}</b>${extra && st.id !== 'gone' ? `<br>Includes ${p.buffer} min safety buffer${p.event ? ` and ${p.event} min event allowance` : ''}.` : ''}`;
   const pr = P.prefs();
   const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
 }
+
+const MIN_MS = 60_000;
 
 // ---------- background alerts ----------
 function syncPush() {
@@ -303,7 +331,7 @@ function syncPush() {
 // ---------- on the way ----------
 const PREDICTABLE = new Set(['tube', 'dlr', 'overground', 'elizabeth-line', 'tram']);
 function startGo() {
-  S.going = true; S.goLive = null; $('#goChange').hidden = true;
+  S.going = true; S.goLive = null; S.goStart = now(); $('#goChange').hidden = true;
   showView('go');
   const st = S.journey.departureStation; const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
   const dest = Number.isFinite(st.lat) ? `${st.lat},${st.lon}` : encodeURIComponent(`${cleanName(st.name)} station, London`);
@@ -325,9 +353,11 @@ async function fetchLive() {
 }
 function goTick() {
   if (!S.going || !S.journey) return;
-  const g = goHtml(S.journey, now(), S.goLive);
+  const g = goHtml(S.journey, now(), S.goLive, S.goStart || now());
   $('#goHero').dataset.tone = g.tone;
-  $('#goCount').textContent = g.count; $('#goLabel').textContent = g.label; $('#goAdvice').textContent = g.advice;
+  $('#goCount').innerHTML = `${esc(g.num)}${g.unit ? `<small>${g.unit}</small>` : ''}`; $('#goAdvice').textContent = g.advice;
+  $('#goBar').style.width = `${Math.round(g.progress * 100)}%`; $('#goFrom').textContent = g.fromLabel; $('#goTo').textContent = g.toLabel;
+  if ($('#goNext').dataset.h !== g.next) { $('#goNext').innerHTML = g.next; $('#goNext').dataset.h = g.next; }
   const stepsHtml = g.steps; const ol = $('#goSteps');
   if (ol.dataset.h !== stepsHtml) { const open = ol.querySelector('details')?.open; ol.innerHTML = stepsHtml; ol.dataset.h = stepsHtml; if (open) ol.querySelector('details')?.setAttribute('open', ''); }
   const box = $('#goTrains'); box.style.setProperty('--lcl', lineColour(S.journey.firstLeg.lineId, S.journey.firstLeg.mode));
@@ -516,7 +546,14 @@ function prefsChanged() {
 
 // ---------- chrome ----------
 function showView(v) {
+  const from = S.view; S.view = v;
   $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other'; $('#viewGo').hidden = v !== 'go';
+  $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = v !== 'home'; $('#btnBackTop').hidden = v === 'home';
+  $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
+  $('#btnRefresh').hidden = v !== 'journey'; $('#btnShare').hidden = v !== 'journey';
+  if (v === 'journey' && from !== 'journey' && from !== 'go') $('#tlBox').open = false;
+  if (v === 'home') renderChips();
+  if (from === v) return;
   window.scrollTo(0, 0);
 }
 function loading(text) { $('#loading').hidden = !text; if (text) $('#loadingText').textContent = `${text}…`; }
