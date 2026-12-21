@@ -17,6 +17,8 @@ import { fetchStatus, GROUPS } from './status.js';
 import { lineColour } from './lines.js';
 import { runSetup } from './setup.js';
 import { $, esc, cleanName, lpill, factsHtml, stripHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
+import * as native from './native.js';
+const NATIVE = native.isNative();
 
 // ---------- mock mode (development only, always bannered) ----------
 const params = new URLSearchParams(location.search);
@@ -237,7 +239,10 @@ function remindersOn() {
   const r = savedReminder();
   return !!(r && S.dest && r.dest?.icsId === S.dest.icsId && r.until > now());
 }
-function clearReminders() { try { localStorage.removeItem('lc.reminder'); } catch { /* ignore */ } push.clearSchedule().catch(() => {}); }
+function clearReminders() {
+  try { localStorage.removeItem('lc.reminder'); } catch { /* ignore */ }
+  if (NATIVE) native.cancelReminders(); else push.clearSchedule().catch(() => {});
+}
 /** Home screen line while reminders for a journey are still to come: view it again or cancel. */
 function renderPlanNote() {
   const n = $('#homeNote'); const r = savedReminder();
@@ -255,7 +260,7 @@ function renderPlanNote() {
 setInterval(() => {
   const j = S.journey; if (S.view !== 'home' || !j || S.cached) return;
   const pr = P.prefs();
-  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, !!savedReminder(), !pr.pushEnabled);
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, !!savedReminder(), !pr.pushEnabled && !NATIVE);
   if (fired) banner(fired, '', 6000);
   if (!document.hidden) renderPlanNote();
 }, 15_000);
@@ -686,7 +691,7 @@ function tick(t) {
   updateLeaveNow(st, j);
   renderRemind(st);
   const pr = P.prefs();
-  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, remindersOn(), !pr.pushEnabled);
+  const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, remindersOn(), !pr.pushEnabled && !NATIVE);
   if (fired) banner(fired, '', 6000);
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
 }
@@ -694,7 +699,13 @@ function tick(t) {
 // ---------- background alerts ----------
 function syncPush() {
   const j = S.journey; const pr = P.prefs();
-  if (!pr.pushEnabled || !j || S.cached || MOCK || !remindersOn()) return;
+  if (!j || S.cached || !remindersOn()) return;
+  if (NATIVE) { // the iOS app schedules them on the phone
+    native.scheduleReminders({ leave: j.deadline.leave, reminders: pr.reminders, station: cleanName(j.departureStation.name) })
+      .then((r) => { S.pushError = r === 'ok' ? null : 'Notifications are off for LastCall. Turn them on in Settings → LastCall → Notifications.'; });
+    return;
+  }
+  if (!pr.pushEnabled || MOCK) return;
   push.syncSchedule({
     leave: j.deadline.leave, reminders: pr.reminders, station: cleanName(j.departureStation.name),
     destination: cleanName(S.dest.name), lines: j.lines.filter((id) => !/^N?\d/.test(id)),
@@ -750,6 +761,12 @@ async function remindMe() {
   rememberReminder(j); renderRemind();
   // Background alerts if this device can have them; otherwise system notifications while open.
   const sup = push.pushSupport();
+  if (NATIVE) {
+    if (!pr.notifications) P.setPref('notifications', true);
+    const res = await native.scheduleReminders({ leave: j.deadline.leave, reminders: P.prefs().reminders, station: cleanName(j.departureStation.name) });
+    banner(res === 'ok' ? 'Reminders on. They arrive even if LastCall is closed.' : 'Reminders are on in the app, but notifications are off. Turn them on in Settings → LastCall → Notifications.', '', 5000);
+    return;
+  }
   if (!MOCK && !pr.pushEnabled && pr.pushAuto !== false && sup.available && !sup.needsInstall && sup.permission !== 'denied') {
     try { await push.enablePush(); P.setPref('pushEnabled', true); } catch { if (push.pushSupport().permission === 'denied') P.setPref('pushAuto', false); }
   } else if (!pr.pushEnabled && typeof Notification !== 'undefined' && Notification.permission === 'default') {
@@ -997,7 +1014,8 @@ function openReminders() {
   const opts = [[30, '30 min'], [15, '15 min'], [5, '5 min'], [0, 'At leave time']];
   const icsTitle = () => `Leave for last train from ${cleanName(S.journey.departureStation.name)}`;
   let bg;
-  if (sup.noWorker) bg = '<small>Background alerts need the LastCall Worker as the data source (Settings → Data source).</small>';
+  if (NATIVE) bg = `<small>Reminders arrive even when LastCall is closed or you have no signal.${S.pushError ? ` <strong>${esc(S.pushError)}</strong>` : ''}</small>`;
+  else if (sup.noWorker) bg = '<small>Background alerts need the LastCall Worker as the data source (Settings → Data source).</small>';
   else if (sup.needsInstall) bg = '<small><strong>On iPhone and iPad:</strong> add LastCall to your Home Screen first (Share → Add to Home Screen), then open it from the Home Screen icon and turn this on.</small>';
   else if (!sup.available) bg = '<small>This browser does not support background notifications. Use the calendar option below.</small>';
   else bg = `<div class="toggle"><span>Alert me even when LastCall is closed</span><input type="checkbox" id="pushOn" ${pr.pushEnabled ? 'checked' : ''}></div>
@@ -1114,6 +1132,7 @@ function updateDataStatus() {
 }
 function applyTheme() { const t = P.prefs().theme; document.documentElement.dataset.theme = t === 'auto' ? '' : t; if (t === 'auto') delete document.documentElement.dataset.theme; }
 function registerSW() {
+  if (NATIVE) return; // the iOS app has its files built in
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   // The app opens from its stored copy, so a new version takes over in the background.
   // Switch to it straight away on the home screen; mid-journey, say so rather than interrupt.

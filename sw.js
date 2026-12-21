@@ -4,7 +4,7 @@
 const VERSION = 'lastcall-v1.15.1'; // keep in step with js/version.js
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
   'js/app.js', 'js/version.js', 'js/status.js', 'js/go.js', 'js/push.js', 'js/config.js', 'js/time.js', 'js/tfl.js', 'js/journey-model.js', 'js/planner.js', 'js/deadline.js',
-  'js/location.js', 'js/countdown.js', 'js/monitor.js', 'js/notify.js', 'js/prefs.js', 'js/share.js', 'js/ui.js', 'js/lines.js', 'js/setup.js',
+  'js/location.js', 'js/countdown.js', 'js/monitor.js', 'js/notify.js', 'js/prefs.js', 'js/share.js', 'js/ui.js', 'js/lines.js', 'js/setup.js', 'js/native.js',
   'icons/icon-192.png', 'icons/icon-512.png'];
 
 const APP = VERSION.replace('lastcall-v', '');

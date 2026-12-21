@@ -111,7 +111,8 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
     next.onclick = async () => {
       next.disabled = true;
       try {
-        if (!mock && sup.available && !sup.needsInstall && sup.permission !== 'denied') { await push.enablePush(); P.setPref('pushEnabled', true); }
+        if (window.Capacitor?.isNativePlatform?.()) await window.Capacitor.Plugins.LocalNotifications?.requestPermissions();
+        else if (!mock && sup.available && !sup.needsInstall && sup.permission !== 'denied') { await push.enablePush(); P.setPref('pushEnabled', true); }
         else if (typeof Notification !== 'undefined' && Notification.permission === 'default') await notify.requestPermission();
         P.setPref('notifications', true);
       } catch { body.querySelector('#obMsg').textContent = 'Alerts could not be turned on. You can try again from Reminders.'; next.disabled = false; next.textContent = 'Continue'; next.onclick = finish; return; }
@@ -122,7 +123,7 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
 
   // "Add to Home Screen" help, unless LastCall is already running as an installed app.
   function installHtml(iosAlertsNeedIt) {
-    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || !!window.Capacitor?.isNativePlatform?.();
     if (installed) return '';
     const ua = navigator.userAgent; const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     const isAndroid = /Android/.test(ua);

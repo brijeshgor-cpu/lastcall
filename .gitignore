@@ -2,3 +2,6 @@ node_modules/
 .DS_Store
 .wrangler/
 .dev.vars
+www/
+ios/App/App/public/
+ios/App/build/

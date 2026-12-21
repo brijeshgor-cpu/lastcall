@@ -51,10 +51,16 @@ Typical timeline: Apple enrolment takes 1–2 days, building takes 2–3 days, T
 ### Path B: no Mac (GitHub Actions cloud build)
 Do Phase 4 step 4 (the App Store Connect API key) first, then:
 1. [ ] Open https://github.com/brijeshgor-cpu/lastcall/settings/secrets/actions → **New repository secret**.
-2. [ ] Add three secrets. I'll send the exact names when the build workflow is ready:
-   - the API key **Issuer ID**
-   - the **Key ID**
-   - the **.p8 file contents**
+2. [ ] Add these four secrets. The names must match exactly:
+
+   | Secret name | Value |
+   |---|---|
+   | `ASC_KEY_ID` | the API key's **Key ID** (10 characters) |
+   | `ASC_ISSUER_ID` | the **Issuer ID** shown above the keys list (a long ID with dashes) |
+   | `ASC_KEY_P8` | the whole contents of the downloaded `AuthKey_XXXX.p8` file, including the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` lines |
+   | `APPLE_TEAM_ID` | your **Team ID** (10 characters, from https://developer.apple.com/account → Membership details) |
+
+   On iPhone, open the .p8 file in the **Files** app (it opens as text), then Select All → Copy. Or open it with a text editor app.
 3. [ ] Signing certificates are created automatically by the build using that API key, so there's nothing else to upload.
 
 > Alternative to GitHub: **Codemagic** (https://codemagic.io) has a free tier and a guided setup for Capacitor apps.
@@ -87,7 +93,8 @@ Do Phase 4 step 4 (the App Store Connect API key) first, then:
    - Later, when I say so, open the Cloudflare dashboard → your Worker → Settings → Variables and Secrets. Add the secrets `APNS_KEY` (the .p8 contents), `APNS_KEY_ID` and `APNS_TEAM_ID`. Never paste these into chat.
 4. [ ] **App Store Connect API key** (only for Path B, the cloud build):
    - https://appstoreconnect.apple.com/access/integrations/api → **Team Keys** → **+**
-   - Name `LastCall CI`, access **App Manager** → Generate.
+   - Name `LastCall CI`, access **Admin** → Generate. Admin is needed so the build can create the signing certificate for you.
+   - If you see **Request Access** instead of keys, tap it and accept. Only the Account Holder can do this.
    - Download the .p8 (once only), and note the **Issuer ID** and **Key ID** → put them into GitHub secrets (Phase 2, Path B).
 5. [ ] **Create the app record:** https://appstoreconnect.apple.com/apps → **+** → **New App**.
    - **Platform:** iOS
@@ -133,7 +140,9 @@ Do Phase 4 step 4 (the App Store Connect API key) first, then:
   3. `npx cap open ios`
   4. In Xcode: select the **App** target → **Signing & Capabilities** → tick **Automatically manage signing** → choose your **Team**.
   5. Choose **Any iOS Device** → **Product → Archive** → **Distribute App** → **App Store Connect** → Upload.
-- [ ] **Path B:** go to the repo's **Actions** tab → **iOS build** → **Run workflow**.
+- [ ] **Path B:** open https://github.com/brijeshgor-cpu/lastcall/actions/workflows/ios.yml → **Run workflow** → keep "Upload to TestFlight" ticked → **Run workflow**.
+  - A green tick after about 10–20 min means the build was uploaded.
+  - A red cross means it failed: tell me and I'll read the log.
 
 ---
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## iOS app groundwork (website unchanged, still v1.15.1)
+- `ios/` is a Capacitor iOS project that wraps the same web app. Bundle ID `io.github.brijeshgorcpu.lastcall`; app icon and launch screen are generated from `icons/` (`node scripts/ios-assets.cjs`).
+- In the iOS app, **Remind me** schedules notifications on the phone, so they arrive with the app closed and with no signal. **I'm leaving now** and Cancel remove them. Network requests use native HTTP, and no service worker is used.
+- `privacy.html` and `support.html` are published for the App Store listing.
+- GitHub Actions `iOS build`: pushes to the iOS files run an unsigned compile check. Running it by hand signs the app with the App Store Connect API key and uploads to TestFlight.
+
 ## v1.15.1
 - "Where are you?" search: train stations now show a green train icon, a bold name and their networks (Tube, Overground, Elizabeth, DLR, Tram, Rail). Bus stops show a bus icon and "Bus stop"; other places show a pin.
 - Train stations are listed first; otherwise TfL's order is kept.

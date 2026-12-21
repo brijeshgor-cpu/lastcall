@@ -6,9 +6,17 @@
   "scripts": {
     "test": "TZ=America/New_York node --test tests/*.test.mjs",
     "serve": "python3 -m http.server 8080",
-    "test:worker": "node tests/worker/push-check.mjs"
+    "test:worker": "node tests/worker/push-check.mjs",
+    "build:www": "node scripts/build-www.mjs",
+    "ios:sync": "node scripts/build-www.mjs && npx cap sync ios"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "http_ece": "1.2.0"
+  },
+  "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1"
   }
 }

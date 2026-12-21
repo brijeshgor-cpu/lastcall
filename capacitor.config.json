@@ -1,0 +1,10 @@
+{
+  "appId": "io.github.brijeshgorcpu.lastcall",
+  "appName": "LastCall",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "scheme": "LastCall" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "LocalNotifications": { "iconColor": "#3BA37E" }
+  }
+}
