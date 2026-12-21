@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.8 — 2026-12-21
+
+### Home screen
+- **Lines with problems are named.** Under your lines, "Other lines with problems" lists every other disrupted line once, worst first (suspensions and closures before delays), as compact chips. A favourite line with a problem only appears in its tile, never twice. More than 3 extra problems show as "+N more", which opens All lines.
+- **Condensed view:** with more than 4 favourite lines, only favourites with problems get tiles (up to 4). The rest fold into one line, e.g. "Central, Jubilee and 3 more: good service".
+- **Recent** label in front of the destination chips, now limited to 3.
+- **Fits on one screen without scrolling** on iPhone 13 mini, 16 and 16 Pro Max as Home Screen apps, and on Pixel 7, with typical line status. The heading is on one line, rows are slimmer, tiles are compact, and the update time sits next to "All lines". The version moved next to the LastCall name. On short screens (iPhone SE size) the heading hides, and the Find button stays pinned to the bottom of the screen.
+
 ## v1.7 — 2026-12-21
 
 ### Works with weak or no signal

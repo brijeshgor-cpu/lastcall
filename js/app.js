@@ -38,7 +38,7 @@ const MIN_MS = 60_000;
 const S = { leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
-$('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`;
+$('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`; $('#brandVer').textContent = `v${APP_VERSION}`;
 applyTheme();
 if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
 registerSW();
@@ -92,10 +92,12 @@ function endSearch() {
 function renderChips() {
   const pr = P.prefs(); const seen = new Set(); const items = [];
   for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label, home: sv.label === 'Home' }); } }
-  for (const r of pr.recent) { if (items.length >= 5) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name) }); } }
+  for (const r of pr.recent) { if (items.length >= 3) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name), recent: true }); } }
   const HOME = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>';
   const PIN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
-  const box = $('#chips');
+  const box = $('#chips'); items.splice(3);
+  $('#chipsWrap').hidden = !items.length;
+  $('#chipsLabel').textContent = items.some((it) => !it.recent) ? 'Saved and recent' : 'Recent';
   box.innerHTML = items.map((it, i) => `<button class="chip-btn" type="button" data-i="${i}" aria-pressed="${S.dest?.icsId === it.s.icsId}" title="${esc(cleanName(it.s.name))}">${it.home ? HOME : PIN}${esc(it.label)}</button>`).join('');
   box.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => { setDest(items[+b.dataset.i].s); $('#destList').innerHTML = ''; }; });
 }
@@ -215,26 +217,49 @@ function statusTile(l) {
   return `<button class="tile ${l.tone}" type="button" data-line="${l.id}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
 }
 
+// Home screen line status, sized never to need scrolling: your lines as tiles (compact when there
+// are many), then every other line with a problem once, as chips, worst first, at most 3 plus "+N more".
+const TONE_RANK = { alert: 0, warn: 1 };
+function issueChip(l) {
+  return `<button class="issue ${l.tone}" type="button" data-line="${l.id}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><b>${esc(l.name)}</b><span>${esc(l.text)}</span></button>`;
+}
 function renderStatus() {
-  const list = $('#statusList'); const meta = $('#statusMeta');
+  const list = $('#statusList'); const meta = $('#statusMeta'); const other = $('#otherIssues');
   const st = S.lineStatus;
   const favs = P.prefs().favLines;
   $('#statusLabel').textContent = favs.length ? 'Your lines' : 'Line status';
-  if (!st) { list.innerHTML = `<div class="tile-empty">${esc(S.lineStatusError || 'Loading line status…')}</div>`; meta.textContent = ''; return; }
-  const issues = st.lines.filter((l) => l.tone === 'warn' || l.tone === 'alert');
+  $('#statusWhen').textContent = '';
+  if (!st) { list.innerHTML = `<div class="tile-empty">${esc(S.lineStatusError || 'Loading line status…')}</div>`; other.innerHTML = ''; meta.textContent = ''; return; }
+  const notLive = st.saved || S.lineStatusError;
+  $('#statusWhen').textContent = notLive ? `Saved ${fmtTime(st.at)} · not live` : fmtTime(st.at);
+  $('#statusWhen').classList.toggle('stale', !!notLive);
   const allClosed = st.lines.every((l) => l.tone === 'muted');
-  let html = '';
+  const bad = (l) => l.tone === 'warn' || l.tone === 'alert';
+  const bySeverity = (x, y) => TONE_RANK[x.tone] - TONE_RANK[y.tone];
+  let rest = st.lines.filter((l) => !favs.includes(l.id) && bad(l)).sort(bySeverity);
   if (favs.length) {
-    html = st.lines.filter((l) => favs.includes(l.id)).map(statusTile).join('');
-    const other = issues.filter((l) => !favs.includes(l.id)).length;
-    meta.textContent = `${other ? `${other} other line${other > 1 ? 's have' : ' has'} problems` : allClosed ? 'Most lines have closed for the night' : 'Every other line: good service'} · ${st.saved || S.lineStatusError ? `saved ${fmtTime(st.at)}, not live` : `updated ${fmtTime(st.at)}`}`;
+    const mine = st.lines.filter((l) => favs.includes(l.id));
+    if (mine.length <= 4) list.innerHTML = mine.map(statusTile).join('');
+    else {
+      // Many favourites: tiles only for those with problems (up to 4); the rest fold into one line.
+      const probs = mine.filter(bad).sort(bySeverity);
+      const tiles = probs.slice(0, 4); rest = [...probs.slice(4), ...rest];
+      const fine = mine.filter((l) => !tiles.includes(l) && !probs.includes(l));
+      const names = fine.length > 2 ? `${fine.slice(0, 2).map((l) => l.name).join(', ')} and ${fine.length - 2} more` : fine.map((l) => l.name).join(' and ');
+      const allMuted = fine.length && fine.every((l) => l.tone === 'muted');
+      list.innerHTML = tiles.map(statusTile).join('') + (fine.length ? `<div class="tile-empty ${allMuted ? '' : 'ok'}">${esc(names)}: ${allMuted ? 'closed for the night' : 'good service'}</div>` : '');
+    }
   } else {
-    html = issues.length ? issues.map(statusTile).join('')
-      : `<div class="tile-empty ${allClosed ? '' : 'ok'}">${allClosed ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</div>`;
-    meta.textContent = `Star lines in All lines to pin them here · ${st.saved || S.lineStatusError ? `saved ${fmtTime(st.at)}, not live` : `updated ${fmtTime(st.at)}`}`;
+    list.innerHTML = rest.length ? '' : `<div class="tile-empty ${allClosed ? '' : 'ok'}">${allClosed ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</div>`;
   }
-  list.innerHTML = html;
-  list.querySelectorAll('[data-line]').forEach((b) => { b.onclick = openStatusSheet; });
+  const shown = rest.slice(0, 3); const more = rest.length - shown.length;
+  other.innerHTML = rest.length
+    ? `<div class="mini-h">${favs.length ? 'Other lines with problems' : 'Lines with problems'}</div><div class="issues">${shown.map(issueChip).join('')}${more ? `<button class="issue more" type="button" data-more>+${more} more</button>` : ''}</div>`
+    : '';
+  meta.textContent = favs.length
+    ? (rest.length ? '' : allClosed ? 'Most lines have closed for the night.' : 'Good service on all other lines.')
+    : 'Star lines in All lines to pin them here.';
+  [list, other].forEach((box) => box.querySelectorAll('[data-line], [data-more]').forEach((b) => { b.onclick = openStatusSheet; }));
 }
 
 function openStatusSheet() {
@@ -686,7 +711,7 @@ function showView(v) {
   if (depth[v] > depth[from]) history.pushState({ lc: v }, '');
   else if (depth[v] === depth[from] && v !== from && history.state?.lc) history.replaceState({ lc: v }, '');
   $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other'; $('#viewGo').hidden = v !== 'go';
-  $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = v !== 'home'; $('#btnBackTop').hidden = v === 'home';
+  $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = true; $('#btnBackTop').hidden = v === 'home';
   $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
   $('#btnRefresh').hidden = v !== 'journey'; $('#btnShare').hidden = v !== 'journey';
   if (v === 'home') renderChips();
