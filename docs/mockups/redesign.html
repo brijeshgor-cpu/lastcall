@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LastCall redesign mockup</title>
+<style>
+  :root {
+    --bg: #0A0E15; --s1: #131923; --s2: #1A2130; --line: #232B3B;
+    --text: #F3F5F8; --muted: #8A93A3; --faint: #5B6476;
+    --mint: #7ED3B6; --amber: #F2B544; --red: #FF6B61;
+    --font: "Inter", -apple-system, system-ui, sans-serif;
+    --disp: "Inter Display", "Inter", -apple-system, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #05070B; font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; padding: 48px 40px 40px; }
+  h1 { font: 600 22px var(--disp); letter-spacing: -.01em; margin-bottom: 6px; }
+  .intro { color: var(--muted); font-size: 14px; margin-bottom: 34px; }
+  .row { display: flex; gap: 40px; align-items: flex-start; }
+  .col { display: flex; flex-direction: column; gap: 16px; width: 390px; }
+  .cap { font-size: 13px; color: var(--muted); line-height: 1.45; padding: 0 6px; }
+  .cap b { color: var(--text); font-weight: 600; display: block; font-size: 14px; margin-bottom: 3px; }
+
+  .phone { width: 390px; height: 844px; border-radius: 48px; background: var(--bg); overflow: hidden; position: relative;
+    box-shadow: 0 0 0 10px #1C1F26, 0 0 0 11px #2A2E37, 0 30px 80px rgba(0,0,0,.6); display: flex; flex-direction: column; }
+  .sb { height: 50px; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 32px 6px; font: 600 15px var(--font); }
+  .sb i { font-style: normal; letter-spacing: 1px; font-size: 12px; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 122px; height: 35px; border-radius: 20px; background: #000; }
+  .scr { flex: 1; display: flex; flex-direction: column; padding: 8px 20px 30px; }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: #F3F5F8; opacity: .85; }
+
+  .top { display: flex; justify-content: space-between; align-items: center; height: 44px; }
+  .back { color: var(--muted); font-size: 15px; display: flex; align-items: center; gap: 4px; }
+  .ib { width: 36px; height: 36px; border-radius: 50%; background: var(--s1); display: grid; place-items: center; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .greet { font: 600 30px/1.15 var(--disp); letter-spacing: -.02em; margin: 18px 0 22px; }
+  .greet span { color: var(--muted); }
+
+  /* journey card */
+  .card { background: var(--s1); border-radius: 22px; }
+  .route { padding: 6px 0; position: relative; }
+  .route .r { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; padding: 12px 16px; gap: 6px; }
+  .route .r + .r { border-top: 1px solid var(--line); margin-left: 16px; padding-left: 0; }
+  .route .r .dot { justify-self: start; margin-left: 4px; }
+  .dot { width: 12px; height: 12px; flex: none; border-radius: 50%; border: 2px solid var(--muted); }
+  .dot.f { background: var(--mint); border-color: var(--mint); }
+  .route .k { font-size: 12px; color: var(--muted); }
+  .route .v { font-size: 17px; font-weight: 500; }
+  .route .conn { position: absolute; left: 25px; top: 44px; height: 42px; border-left: 2px dotted var(--faint); }
+  .swap { width: 32px; height: 32px; border-radius: 50%; background: var(--s2); display: grid; place-items: center; color: var(--muted); }
+
+  .chips { display: flex; gap: 8px; margin-top: 12px; }
+  .chip { display: flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 99px; background: var(--s1); font-size: 14px; color: var(--text); }
+  .chip svg { width: 15px; height: 15px; color: var(--mint); }
+
+  .sec { display: flex; justify-content: space-between; align-items: baseline; margin: 30px 0 10px; }
+  .sec h2 { font: 600 17px var(--disp); }
+  .sec a { color: var(--muted); font-size: 14px; }
+
+  .lines { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ln { background: var(--s1); border-radius: 16px; padding: 12px 13px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
+  .ln .bar { width: 26px; height: 5px; border-radius: 3px; }
+  .ln .nm { font-size: 15px; font-weight: 500; }
+  .ln .st { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+  .ln .st::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); }
+  .ln.warn .st { color: var(--amber); } .ln.warn .st::before { background: var(--amber); }
+  .ln.warn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 35%, transparent); }
+  .others { margin-top: 8px; font-size: 13px; color: var(--muted); padding: 0 4px; }
+
+  .cta { margin-top: auto; height: 58px; border-radius: 18px; background: var(--mint); color: #08231B; font: 600 17px var(--font); display: grid; place-items: center; }
+  .foot { text-align: center; font-size: 11.5px; color: var(--faint); margin-top: 12px; }
+
+  /* journey */
+  .hero { display: flex; flex-direction: column; align-items: center; margin-top: 8px; }
+  .ring { width: 250px; height: 250px; position: relative; display: grid; place-items: center; }
+  .ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .ring .in { text-align: center; }
+  .ring .lb { font-size: 13px; color: var(--muted); letter-spacing: .02em; }
+  .ring .big { font: 600 54px/1 var(--disp); letter-spacing: -.03em; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+  .ring .sub { font-size: 15px; color: var(--mint); font-weight: 500; }
+  .verdict { margin-top: 14px; font-size: 15px; color: var(--muted); text-align: center; }
+  .verdict b { color: var(--text); font-weight: 500; }
+
+  .strip { display: flex; align-items: center; gap: 6px; background: var(--s1); border-radius: 18px; padding: 14px; margin-top: 22px; }
+  .seg { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .seg svg { width: 16px; height: 16px; }
+  .pill { padding: 5px 9px; border-radius: 8px; font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap; }
+  .arr { color: var(--faint); font-size: 12px; }
+
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .fact { background: var(--s1); border-radius: 16px; padding: 12px; }
+  .fact .k { font-size: 12px; color: var(--muted); }
+  .fact .v { font: 600 19px var(--disp); margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .fact .s { font-size: 12px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .tl-toggle { display: flex; justify-content: space-between; align-items: center; background: var(--s1); border-radius: 16px; padding: 14px 16px; margin-top: 8px; font-size: 15px; }
+  .tl-toggle span { color: var(--muted); font-size: 13px; }
+
+  .dock { margin-top: auto; display: flex; gap: 8px; align-items: center; }
+  .dock .cta { flex: 1; margin: 0; }
+  .sq { width: 58px; height: 58px; border-radius: 18px; background: var(--s1); display: grid; place-items: center; }
+  .sq svg { width: 21px; height: 21px; }
+
+  /* go */
+  .go-hero { background: linear-gradient(160deg, #18392F, #10241E); border-radius: 26px; padding: 22px 22px 20px; margin-top: 8px; }
+  .go-hero .lb { font-size: 13px; color: #A9DCCB; }
+  .go-hero .big { font: 600 72px/1 var(--disp); letter-spacing: -.03em; margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+  .go-hero .big small { font-size: 26px; color: #A9DCCB; font-weight: 500; margin-left: 4px; letter-spacing: 0; }
+  .go-hero .adv { font-size: 15px; color: #DDF2EA; }
+  .bar2 { height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); margin-top: 18px; overflow: hidden; }
+  .bar2 i { display: block; height: 100%; width: 38%; background: var(--mint); border-radius: 3px; }
+  .bar2-l { display: flex; justify-content: space-between; font-size: 11.5px; color: #A9DCCB; margin-top: 7px; }
+
+  .next { background: var(--s1); border-radius: 20px; padding: 16px; margin-top: 10px; }
+  .next .k { font-size: 12px; color: var(--muted); text-transform: none; }
+  .next .h { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .next .h .t { font: 600 22px var(--disp); }
+  .next .plat { margin-left: auto; text-align: right; }
+  .next .plat b { font: 600 22px var(--disp); display: block; }
+  .next .plat span { font-size: 11.5px; color: var(--muted); }
+  .next .d { font-size: 14px; color: var(--muted); margin-top: 6px; }
+  .live { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--mint); }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 3px rgba(126,211,182,.2); }
+
+  .steps { margin-top: 10px; background: var(--s1); border-radius: 20px; padding: 6px 16px; }
+  .step { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 12px 0; font-size: 15px; }
+  .step + .step { border-top: 1px solid var(--line); }
+  .step .t { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .step .x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); }
+  .step.done { color: var(--faint); } .step.done .x { background: color-mix(in srgb, var(--mint) 25%, transparent); color: var(--mint); }
+  .step.now .x { background: var(--mint); color: #08231B; }
+  .step .x svg { width: 12px; height: 12px; stroke-width: 2.6; }
+  .ghost { height: 52px; border-radius: 16px; background: var(--s1); display: grid; place-items: center; font-size: 15px; margin-top: auto; }
+
+  .mocknote { margin-top: 30px; font-size: 12px; color: var(--faint); }
+</style>
+</head>
+<body>
+<h1>LastCall · redesign concept</h1>
+<p class="intro">Mockup only. The example journey (Charing Cross → Harrow-on-the-Hill) is illustrative and isn't live data.</p>
+
+<div class="row">
+<!-- ============ HOME ============ -->
+<div class="col">
+<div class="phone">
+  <div class="island"></div>
+  <div class="sb"><span>23:41</span><i>●●● ᯤ ▮</i></div>
+  <div class="scr">
+    <div class="top">
+      <div style="display:flex;align-items:center;gap:8px;font:600 17px var(--disp)"><span style="width:9px;height:9px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 4px rgba(126,211,182,.18)"></span>LastCall</div>
+      <div class="ib"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></div>
+    </div>
+
+    <div class="greet">Heading home<br><span>tonight?</span></div>
+
+    <div class="card route">
+      <div class="conn"></div>
+      <div class="r"><span class="dot f"></span><div><div class="k">From</div><div class="v">Current location</div></div><div class="swap"><svg class="i" viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></div></div>
+      <div class="r"><span class="dot"></span><div><div class="k">To</div><div class="v">Harrow-on-the-Hill</div></div><svg class="i" viewBox="0 0 24 24" style="color:var(--muted)"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></div>
+    </div>
+
+    <div class="chips">
+      <div class="chip"><svg class="i" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Home</div>
+      <div class="chip"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Canons Park</div>
+      <div class="chip" style="color:var(--muted)">+ Save</div>
+    </div>
+
+    <div class="sec"><h2>Your lines</h2><a>All lines ›</a></div>
+    <div class="lines">
+      <div class="ln"><span class="bar" style="background:#9B0056"></span><span class="nm">Metropolitan</span><span class="st">Good service</span></div>
+      <div class="ln warn"><span class="bar" style="background:#B36305"></span><span class="nm">Bakerloo</span><span class="st">Minor delays</span></div>
+      <div class="ln"><span class="bar" style="background:#A0A5A9"></span><span class="nm">Jubilee</span><span class="st">Good service</span></div>
+      <div class="ln"><span class="bar" style="background:#6950A1"></span><span class="nm">Elizabeth line</span><span class="st">Good service</span></div>
+    </div>
+    <div class="others">Every other line: good service</div>
+
+    <div class="cta">Find my last train</div>
+    <div class="foot">v1.1.1 · Powered by TfL Open Data</div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+<p class="cap"><b>1 · Home</b>A single From → To card with a swap button. Saved places sit one tap away as chips. Your pinned lines show as a 2-column grid of tiles, with problem lines outlined in amber and every other line folded into one sentence.</p>
+</div>
+
+<!-- ============ JOURNEY ============ -->
+<div class="col">
+<div class="phone">
+  <div class="island"></div>
+  <div class="sb"><span>23:41</span><i>●●● ᯤ ▮</i></div>
+  <div class="scr">
+    <div class="top">
+      <div class="back"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Harrow-on-the-Hill</div>
+      <div class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>
+    </div>
+
+    <div class="hero">
+      <div class="ring">
+        <svg viewBox="0 0 250 250"><circle cx="125" cy="125" r="114" stroke="#1A2130" stroke-width="10" fill="none"/><circle cx="125" cy="125" r="114" stroke="#7ED3B6" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="716" stroke-dashoffset="250"/></svg>
+        <div class="in">
+          <div class="lb">Leave in</div>
+          <div class="big">23 min</div>
+          <div class="sub">by 00:04</div>
+        </div>
+      </div>
+      <div class="verdict"><b>Plenty of time.</b> Enjoy your evening.</div>
+    </div>
+
+    <div class="strip">
+      <span class="seg"><svg class="i" viewBox="0 0 24 24"><circle cx="13" cy="4" r="2"/><path d="m9 20 3-6 3 3v4M7 12l3-4 4 1 2 4"/></svg>15</span>
+      <span class="arr">›</span>
+      <span class="pill" style="background:#B36305">Bakerloo</span>
+      <span class="arr">›</span>
+      <span class="pill" style="background:#9B0056">Metropolitan</span>
+      <span class="arr">›</span>
+      <span class="seg" style="color:var(--text);font-weight:500">01:09</span>
+    </div>
+
+    <div class="facts">
+      <div class="fact"><div class="k">Train</div><div class="v">00:29</div><div class="s">Charing Cross</div></div>
+      <div class="fact"><div class="k">Walk</div><div class="v">15 min</div><div class="s">770 m</div></div>
+      <div class="fact"><div class="k">Arrive</div><div class="v">01:09</div><div class="s">1 change</div></div>
+    </div>
+
+    <div class="tl-toggle">Step-by-step journey<span>5 steps ›</span></div>
+
+    <div class="dock">
+      <div class="sq"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></div>
+      <div class="sq"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></svg></div>
+      <div class="cta">I'm leaving now</div>
+    </div>
+    <div class="foot">Checked 23:40 · live times from 23:59</div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+<p class="cap"><b>2 · Countdown</b>One answer per screen: "Leave in 23 min", with a ring that empties and changes colour (mint, then amber, then red). The route shows as line-coloured pills, with three key facts below. The full timeline sits behind one tap. Reminder, Alternatives and Leave are in a fixed dock that no longer covers content.</p>
+</div>
+
+<!-- ============ GO ============ -->
+<div class="col">
+<div class="phone">
+  <div class="island"></div>
+  <div class="sb"><span>00:06</span><i>●●● ᯤ ▮</i></div>
+  <div class="scr">
+    <div class="top">
+      <div class="back"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Countdown</div>
+      <div class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
+    </div>
+
+    <div class="go-hero">
+      <div class="lb">Your train leaves in</div>
+      <div class="big">23<small>min</small></div>
+      <div class="adv">On track. Walk at a normal pace.</div>
+      <div class="bar2"><i></i></div>
+      <div class="bar2-l"><span>Left 00:04</span><span>Platform 00:19</span><span>Train 00:29</span></div>
+    </div>
+
+    <div class="next">
+      <div style="display:flex;justify-content:space-between"><span class="k">Next train</span><span class="live">Live</span></div>
+      <div class="h"><span class="pill" style="background:#B36305">Bakerloo</span><span class="t">00:29</span><div class="plat"><b>4</b><span>Platform</span></div></div>
+      <div class="d">Towards Queen's Park · following train 00:41</div>
+    </div>
+
+    <div class="steps">
+      <div class="step done"><span class="x"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></span>Leave the venue<span class="t">00:04</span></div>
+      <div class="step now"><span class="x"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>Walk to Charing Cross<span class="t">00:19</span></div>
+      <div class="step"><span class="x"></span>Bakerloo to Baker Street<span class="t">00:29</span></div>
+      <div class="step"><span class="x"></span>Metropolitan to Harrow<span class="t">00:43</span></div>
+    </div>
+
+    <div class="ghost">Open walking route in Maps</div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+<p class="cap"><b>3 · Leaving now</b>A big number on a calm green card that turns amber or red if you're falling behind. A progress bar runs from leaving to the train. The live next train shows its platform. Steps work like a checklist: done, now, next.</p>
+</div>
+</div>
+</body>
+</html>
