@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.8.2 — 2026-12-21
+
+### Changed — line status on the home screen
+- Other lines with problems no longer scroll sideways. Your lines and problem lines share one compact grid, three across (two on very narrow phones), so all of them are visible at once: up to 9 (6 on small phones such as the iPhone SE), then "+N more".
+- On shorter screens the greeting hides when other lines have problems, so the page still fits without scrolling.
+
+### Added — line details
+- Tap any line (your lines, problem lines) to see TfL's full explanation: each status, when it applies ("Now until 13:50" or "From Sat 10:00"), how many further periods are planned, and the complete TfL message. Add or remove the line from your lines from the same sheet.
+
 ## v1.8.1 — 2026-12-21
 
 ### Fixed — updates could mix old and new files

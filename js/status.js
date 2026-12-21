@@ -37,11 +37,15 @@ export function summarise(raw) {
   return STATUS_LINES.map(([id, name]) => {
     const l = byId.get(id);
     if (!l) return { id, name, tone: 'muted', text: 'No information', reasons: [] };
-    const sts = (l.lineStatuses || []).map((s) => ({ sev: s.statusSeverity, text: s.statusSeverityDescription, reason: (s.reason || '').trim(), tone: tone(s.statusSeverity) }));
+    const sts = (l.lineStatuses || []).map((s) => ({ sev: s.statusSeverity, text: s.statusSeverityDescription, reason: (s.reason || '').trim(), tone: tone(s.statusSeverity),
+      periods: (s.validityPeriods || []).map((v) => ({ from: Date.parse(v.fromDate), to: Date.parse(v.toDate) })).filter((v) => Number.isFinite(v.from) && Number.isFinite(v.to)) }));
     sts.sort((a, b) => rank[a.tone] - rank[b.tone]);
     const top = sts[0] || { tone: 'muted', text: 'No information' };
     const texts = [...new Set(sts.filter((s) => s.tone === top.tone).map((s) => s.text))];
-    return { id, name, tone: top.tone, text: texts.join(', '), reasons: [...new Set(sts.map((s) => s.reason).filter(Boolean))] };
+    // details: one entry per distinct status, worst first, for the line detail sheet.
+    const seen = new Set();
+    const details = sts.filter((s) => { const k = s.text + s.reason; if (seen.has(k)) return false; seen.add(k); return true; });
+    return { id, name, tone: top.tone, text: texts.join(', '), reasons: [...new Set(sts.map((s) => s.reason).filter(Boolean))], details };
   });
 }
 

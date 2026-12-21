@@ -213,16 +213,15 @@ function statusRow(l, { star = false, open = false } = {}) {
   return `<li><details class="st"${open ? ' open' : ''}><summary>${row}</summary><div class="reason">${l.reasons.map(esc).join('<br><br>')}</div></details></li>`;
 }
 
+// Short names keep three tiles across on small phones; the detail sheet shows the full name.
+const SHORT_NAME = { 'hammersmith-city': 'Hammersmith', 'waterloo-city': 'Waterloo & City', elizabeth: 'Elizabeth' };
 function statusTile(l) {
-  return `<button class="tile ${l.tone}" type="button" data-line="${l.id}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
+  return `<button class="tile ${l.tone}" type="button" data-line="${l.id}" title="${esc(l.name)}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(SHORT_NAME[l.id] || l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
 }
 
 // Home screen line status, sized never to need scrolling: your lines as tiles (compact when there
-// are many), then every other line with a problem once, as chips, worst first, at most 3 plus "+N more".
+// are many), then every other line with a problem once, as chips, worst first, all of them in a compact grid (up to 9; beyond that 8 plus "+N more").
 const TONE_RANK = { alert: 0, warn: 1 };
-function issueChip(l) {
-  return `<button class="issue ${l.tone}" type="button" data-line="${l.id}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><b>${esc(l.name)}</b><span>${esc(l.text)}</span></button>`;
-}
 function renderStatus() {
   const list = $('#statusList'); const meta = $('#statusMeta'); const other = $('#otherIssues');
   const st = S.lineStatus;
@@ -252,14 +251,53 @@ function renderStatus() {
   } else {
     list.innerHTML = rest.length ? '' : `<div class="tile-empty ${allClosed ? '' : 'ok'}">${allClosed ? 'Services have finished for the night on most lines.' : 'Good service on all Tube, Elizabeth line, Overground, DLR and tram lines.'}</div>`;
   }
-  const shown = rest.slice(0, 3); const more = rest.length - shown.length;
+  const cap = innerHeight < 700 ? 6 : 9; // two rows on small phones such as the iPhone SE, three otherwise
+  const shown = rest.length > cap ? rest.slice(0, cap - 1) : rest; const more = rest.length - shown.length;
+  $('#viewHome').classList.toggle('busy', rest.length > 0);
   other.innerHTML = rest.length
-    ? `<div class="mini-h">${favs.length ? 'Other lines with problems' : 'Lines with problems'}</div><div class="issues">${shown.map(issueChip).join('')}${more ? `<button class="issue more" type="button" data-more>+${more} more</button>` : ''}</div>`
+    ? `<div class="mini-h">${favs.length ? 'Other lines with problems' : 'Lines with problems'}</div><div class="tiles issues">${shown.map(statusTile).join('')}${more ? `<button class="tile more" type="button" data-more>+${more} more</button>` : ''}</div>`
     : '';
   meta.textContent = favs.length
     ? (rest.length ? '' : allClosed ? 'Most lines have closed for the night.' : 'Good service on all other lines.')
     : 'Star lines in All lines to pin them here.';
-  [list, other].forEach((box) => box.querySelectorAll('[data-line], [data-more]').forEach((b) => { b.onclick = openStatusSheet; }));
+  [list, other].forEach((box) => {
+    box.querySelectorAll('[data-line]').forEach((b) => { b.onclick = () => openLineSheet(b.dataset.line); });
+    box.querySelectorAll('[data-more]').forEach((b) => { b.onclick = openStatusSheet; });
+  });
+}
+
+// One line in detail: every current status with TfL's full explanation, and when it applies.
+function fmtPeriod(p) {
+  const d = (t) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(t);
+  const sameDay = d(p.from) === d(p.to);
+  return sameDay ? `${d(p.from)}, ${fmtTime(p.from)}–${fmtTime(p.to)}` : `${d(p.from)} ${fmtTime(p.from)} to ${d(p.to)} ${fmtTime(p.to)}`;
+}
+function openLineSheet(id) {
+  const l = S.lineStatus?.lines.find((x) => x.id === id); if (!l) { openStatusSheet(); return; }
+  const fav = () => P.prefs().favLines.includes(id);
+  const details = (l.details?.length ? l.details : [{ text: l.text, reason: l.reasons.join('\n\n'), tone: l.tone, periods: [] }]);
+  const now_ = Date.now();
+  const body = details.map((d) => {
+    // Show the period that applies now or next; planned closures often list many dates.
+    const ps = (d.periods || []).filter((p) => p.to > now_).sort((a, b) => a.from - b.from);
+    const when = d.tone !== 'ok' && ps.length ? `<p class="ld-when">${ps[0].from <= now_ ? 'Now until' : 'From'} ${esc(ps[0].from <= now_ ? `${fmtTime(ps[0].to)}${new Date(ps[0].to).toDateString() !== new Date(now_).toDateString() ? `, ${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'short' }).format(ps[0].to)}` : ''}` : fmtPeriod(ps[0]))}${ps.length > 1 ? ` · ${ps.length - 1} more period${ps.length > 2 ? 's' : ''}` : ''}</p>` : '';
+    const reason = d.reason ? `<p class="ld-reason">${esc(d.reason)}</p>` : `<p class="ld-reason muted">${d.tone === 'ok' ? 'No disruption reported by TfL.' : d.tone === 'muted' ? 'TfL reports no service on this line at the moment.' : 'TfL has not published further details.'}</p>`;
+    return `<div class="ld ${d.tone}"><div class="ld-st">${esc(d.text)}</div>${when}${reason}</div>`;
+  }).join('');
+  openSheet(l.name, `
+    <div class="ld-head"><span class="bar" style="--lc:${lineColour(id)}"></span><span class="ld-src">${S.lineStatus.saved || S.lineStatusError ? `Saved ${fmtTime(S.lineStatus.at)}, not live` : `TfL status at ${fmtTime(S.lineStatus.at)}`}</span></div>
+    ${body}
+    <div class="ld-actions">
+      <button class="secondary" type="button" id="ldStar">${fav() ? '★ In your lines' : '☆ Add to your lines'}</button>
+      <button class="secondary" type="button" id="ldAll">All lines</button>
+    </div>
+    <p class="meta">Powered by TfL Open Data. Check tfl.gov.uk or station displays before travelling.</p>`, (b) => {
+    b.querySelector('#ldStar').onclick = () => {
+      const cur = P.prefs().favLines; P.setPref('favLines', fav() ? cur.filter((x) => x !== id) : [...cur, id]);
+      b.querySelector('#ldStar').textContent = fav() ? '★ In your lines' : '☆ Add to your lines'; renderStatus();
+    };
+    b.querySelector('#ldAll').onclick = openStatusSheet;
+  });
 }
 
 function openStatusSheet() {
