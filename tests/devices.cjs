@@ -29,6 +29,13 @@ const overflow = (tag) => `(() => { const W = innerWidth; const bad = [];
     await p.tap('#btnSettings'); await p.waitForTimeout(300); res.push(await p.evaluate(overflow('settings')));
     await p.goBack(); await p.waitForTimeout(300); const sheetOpen = await p.evaluate(() => document.querySelector('#sheet').open);
     await p.goBack(); await p.waitForTimeout(300); const v2 = await p.evaluate(() => [...document.querySelectorAll('main')].find((m) => !m.hidden).id);
+    // First-run setup and the places sheet fit too.
+    await p.evaluate(() => localStorage.clear()); await p.goto('http://localhost:8765/?mock=1&at=23:20&setup=1'); await p.waitForTimeout(800);
+    const fits = () => { const n = document.querySelector('#setupNext').getBoundingClientRect(); const s = document.querySelector('#setup'); return { tag: 'setup', W: innerWidth, docW: s.scrollWidth, bad: n.bottom > innerHeight || n.right > innerWidth ? ['Next off-screen'] : [] }; };
+    res.push(await p.evaluate(fits)); await p.tap('#setupNext'); await p.waitForTimeout(500); res.push(await p.evaluate(fits));
+    await p.screenshot({ path: `${out}/dev/${slug}-setup-lines.png` });
+    await p.tap('#setupNext'); await p.waitForTimeout(300); await p.tap('#obNotNow'); await p.waitForTimeout(300);
+    await p.tap('#chipsLabel'); await p.waitForTimeout(300); res.push(await p.evaluate(overflow('places')));
     report.push({ name, size: `${d.viewport.width}x${d.viewport.height}`, back: `${v1},sheet:${sheetOpen},${v2}`, problems: res.filter((r) => r.bad.length || r.docW > r.W).map((r) => `${r.tag} docW=${r.docW} ${r.bad.join(' ')}`), errs });
     await ctx.close();
   }

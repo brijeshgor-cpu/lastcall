@@ -8,11 +8,16 @@ export const DEFAULTS = {
   favLines: [],     // TfL line ids pinned to the home-screen status section
   saved: [],        // [{ label, station: {id, icsId, name, modes, zone}, bufferMin?, pace?, stepFree? , isDefault }]
   recent: [],       // last 5 stations
+  onboarded: false, // first-run setup done (or skipped)
+  homeOffered: true, // existing users get one offer to make their most recent place Home
 };
 let state = load();
 function load() {
   try {
-    const stored = JSON.parse(localStorage.getItem(KEY) || '{}');
+    const raw = localStorage.getItem(KEY);
+    const stored = JSON.parse(raw || '{}');
+    // v1.9: first-run setup is for new installs only. Anyone with saved settings has used the app already.
+    if (raw && !('onboarded' in stored)) { stored.onboarded = true; stored.homeOffered = false; }
     // v1.4: in-app alerts became the default. Installs from before then saved the old default (off).
     if (!('pushAuto' in stored)) stored.notifications = true;
     // v1.5: walking limit moved from metres to minutes (at a normal 80 m/min pace), snapped to the options.
@@ -39,6 +44,10 @@ export function saveDestination(label, station, makeDefault, extra = {}) {
   saved.push({ label, station, isDefault: !!makeDefault || saved.length === 0, ...extra });
   state.saved = saved; save();
 }
+export function removeRecent(icsId) { state.recent = state.recent.filter((s) => s.icsId !== icsId); save(); }
+export function clearRecents() { state.recent = []; save(); }
+export function homeStation() { return (state.saved.find((s) => s.label === 'Home') || state.saved.find((s) => s.isDefault))?.station || null; }
+export function setHome(station) { saveDestination('Home', station, true); }
 export function removeDestination(label) { state.saved = state.saved.filter((s) => s.label !== label); save(); }
 
 /** Preferences effective for a destination (a saved destination may override buffer/pace/step-free). */

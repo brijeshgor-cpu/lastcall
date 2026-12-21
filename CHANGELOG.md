@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.9.0 — 2026-12-21
+
+### Added
+- **First-run setup** for new installs: set Home, star your lines (lines at your home station are pre-picked from TfL), then turn on alerts. Skip is always available. Existing users don't see it; instead they're offered their most recent place as Home, once.
+- **Pinned Home and "Your places".** Home is always the first chip. Tap "Places" or long-press a chip to change Home, make a recent place Home, swipe a recent away (or use the screen-reader Remove button), or clear all recents.
+- **Screen stays on in Go mode** (Screen Wake Lock: iOS 16.4+, Android Chrome). A pill shows it's on; tap to let the screen sleep. Released when you leave Go mode, and taken back when you return to the app.
+- **Full-screen "Leave now"** in the last 5 minutes before your leave-by time, on the countdown and Go screens: train, platform, direction and walk at a glance. Turns red once the leave-by time passes, showing how long you still have to make the train. "I'm on my way" opens Go mode.
+
+### Accessibility
+- VoiceOver/TalkBack read the countdown as one sentence at minute precision ("Leave in 14 minutes, by 23:45") instead of a number changing every second; the same for Go mode and the planned-train card.
+- Line tiles are read as "Central line: Minor Delays. Opens details."
+- "Leave now" is announced as an alert when it appears.
+
 ## v1.8.2 — 2026-12-21
 
 ### Changed — line status on the home screen

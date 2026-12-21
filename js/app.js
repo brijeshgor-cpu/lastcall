@@ -15,7 +15,8 @@ import * as P from './prefs.js';
 import { APP_VERSION } from './version.js';
 import { fetchStatus, GROUPS } from './status.js';
 import { lineColour } from './lines.js';
-import { $, esc, cleanName, factsHtml, stripHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
+import { runSetup } from './setup.js';
+import { $, esc, cleanName, lpill, factsHtml, stripHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
 
 // ---------- mock mode (development only, always bannered) ----------
 const params = new URLSearchParams(location.search);
@@ -33,9 +34,18 @@ if (MOCK) {
 const now = () => Date.now() + clockOffset;
 
 const MIN_MS = 60_000;
+const HOME_ICO = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>';
+const PIN_ICO = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+/** "1 hour 12 minutes", "20 minutes", "less than a minute": for screen readers, at minute precision. */
+function spoken(ms) {
+  const m = Math.floor(Math.max(0, ms) / MIN_MS); if (m < 1) return 'less than a minute';
+  const h = Math.floor(m / 60); const mm = m % 60;
+  return [h && `${h} hour${h > 1 ? 's' : ''}`, mm && `${mm} minute${mm > 1 ? 's' : ''}`].filter(Boolean).join(' ');
+}
+const mss = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 // ---------- state ----------
-const S = { leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+const S = { wantAwake: true, wake: null, lnDismissed: null, leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
 $('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`; $('#brandVer').textContent = `v${APP_VERSION}`;
@@ -49,10 +59,15 @@ updateDataStatus();
 init();
 
 async function init() {
+  if (!P.prefs().onboarded && (!MOCK || params.has('setup'))) {
+    runSetup({ api, tfl, push, notify, mock: MOCK, onDone: (home) => { if (home) setDest(home); renderChips(); renderStatus(); refreshStatus(); } });
+    return;
+  }
   const def = P.defaultDestination();
   const pre = def?.station || P.prefs().recent[0]; // default home, else the last station used
   if (pre) setDest(pre);
   renderChips();
+  offerHome();
   if (!navigator.onLine) {
     const c = P.cachedResult(def?.station?.icsId || pre?.icsId) || P.cachedResult();
     if (c) { showSaved(c); return; }
@@ -68,6 +83,7 @@ function bindHome() {
   $('#btnFind').onclick = () => { autoEnablePush(); findLastTrain(); };
   $('#btnAllLines').onclick = openStatusSheet;
   $('#btnWhen').onclick = openWhenSheet;
+  $('#chipsLabel').onclick = () => openPlacesSheet();
   renderWhen();
   refreshStatus();
   setInterval(() => { if (!document.hidden && !$('#viewHome').hidden) refreshStatus(); }, 120_000);
@@ -89,17 +105,90 @@ function endSearch() {
   if (S.dest && !$('#destInput').value.trim()) $('#destInput').value = cleanName(S.dest.name);
 }
 
+// Home is always the first chip; then other saved places, then recents, three chips in all.
 function renderChips() {
   const pr = P.prefs(); const seen = new Set(); const items = [];
-  for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label, home: sv.label === 'Home' }); } }
+  const home = P.homeStation();
+  if (home) { seen.add(home.icsId); items.push({ s: home, label: 'Home', home: true }); }
+  for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label }); } }
   for (const r of pr.recent) { if (items.length >= 3) break; if (!seen.has(r.icsId)) { seen.add(r.icsId); items.push({ s: r, label: cleanName(r.name), recent: true }); } }
-  const HOME = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>';
-  const PIN = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
   const box = $('#chips'); items.splice(3);
-  $('#chipsWrap').hidden = !items.length;
-  $('#chipsLabel').textContent = items.some((it) => !it.recent) ? 'Saved and recent' : 'Recent';
-  box.innerHTML = items.map((it, i) => `<button class="chip-btn" type="button" data-i="${i}" aria-pressed="${S.dest?.icsId === it.s.icsId}" title="${esc(cleanName(it.s.name))}">${it.home ? HOME : PIN}${esc(it.label)}</button>`).join('');
-  box.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => { setDest(items[+b.dataset.i].s); $('#destList').innerHTML = ''; }; });
+  $('#chipsWrap').hidden = false;
+  box.innerHTML = items.map((it, i) => `<button class="chip-btn${it.home ? ' home' : ''}" type="button" data-i="${i}" aria-pressed="${S.dest?.icsId === it.s.icsId}" aria-label="${esc(it.home ? `Home, ${cleanName(it.s.name)}` : cleanName(it.s.name))}">${it.home ? HOME_ICO : PIN_ICO}${esc(it.label)}</button>`).join('')
+    + (items.length ? '' : '<button class="chip-btn add" type="button" data-sethome>+ Set home</button>');
+  box.querySelectorAll('[data-i]').forEach((b) => {
+    b.onclick = () => { if (b.dataset.long) { delete b.dataset.long; return; } setDest(items[+b.dataset.i].s); $('#destList').innerHTML = ''; };
+    longPress(b, () => { b.dataset.long = '1'; openPlacesSheet(); });
+  });
+  const add = box.querySelector('[data-sethome]'); if (add) add.onclick = () => openPlacesSheet(true);
+}
+function longPress(el, fn) {
+  let t = 0; let x = 0; let y = 0;
+  el.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; t = setTimeout(() => { t = 0; navigator.vibrate?.(10); fn(); }, 550); });
+  const cancel = () => { clearTimeout(t); t = 0; };
+  el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel); el.addEventListener('pointerleave', cancel);
+  el.addEventListener('pointermove', (e) => { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) cancel(); });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+// Existing users (who never saw first-run setup) are offered their most recent place as Home, once.
+function offerHome() {
+  const pr = P.prefs(); const r = pr.recent[0];
+  if (pr.homeOffered || P.homeStation() || !r) return;
+  const n = $('#homeNote');
+  n.innerHTML = `<div class="offer"><span>Make <b>${esc(cleanName(r.name))}</b> your Home? It stays one tap away.</span><span class="offer-b"><button class="link" type="button" id="offNo">No thanks</button><button class="secondary" type="button" id="offYes">Make home</button></span></div>`;
+  const done = () => { P.setPref('homeOffered', true); n.innerHTML = ''; renderChips(); };
+  n.querySelector('#offYes').onclick = () => { P.setHome(r); done(); };
+  n.querySelector('#offNo').onclick = done;
+}
+
+// Your places: change Home, remove recents (swipe or the remove button), make a recent Home.
+function openPlacesSheet(searchHome = false) {
+  const home = P.homeStation();
+  const recents = P.prefs().recent.filter((r) => r.icsId !== home?.icsId);
+  const mode = (s) => [...new Set((s.modes || []).filter((m) => m !== 'bus').map(modeShort))].join(', ');
+  const placeRow = (s, i) => `<div class="swipe" data-r="${i}"><div class="place" data-row><span class="ic" aria-hidden="true">${PIN_ICO}</span><span class="tx"><b>${esc(cleanName(s.name))}</b><small>${esc(['Station', mode(s)].filter(Boolean).join(' · '))}</small></span>
+      <button class="pin" type="button" data-home="${i}">Make home</button><button class="sr-only" type="button" data-del="${i}">Remove ${esc(cleanName(s.name))}</button></div><button class="del" type="button" data-del="${i}" tabindex="-1" aria-hidden="true">Delete</button></div>`;
+  openSheet('Your places', `
+    <div class="sh-l">Home</div>
+    ${home ? `<div class="place homep"><span class="ic" aria-hidden="true">${HOME_ICO}</span><span class="tx"><b>${esc(cleanName(home.name))}</b><small>${esc(['Station', mode(home)].filter(Boolean).join(' · '))}</small></span><button class="link" type="button" id="chHome">Change</button></div>`
+      : '<button class="secondary" type="button" id="chHome" style="width:100%">Set your home station</button>'}
+    <div id="homeSearch" hidden><input class="text-in" id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Home station" aria-label="Home station"><ul class="list" id="hl"></ul></div>
+    <div class="sh-l">Recent</div>
+    <div class="stack" id="recList">${recents.map(placeRow).join('') || '<p class="meta">No recent places.</p>'}</div>
+    ${recents.length ? '<p class="hint">Swipe left to remove · <button class="link" type="button" id="clrRec">Clear all recents</button></p>' : ''}`, (b) => {
+    const refresh = () => { renderChips(); openPlacesSheet(); };
+    const hs = b.querySelector('#homeSearch'); const hq = b.querySelector('#hq'); const hl = b.querySelector('#hl');
+    const showSearch = () => { hs.hidden = false; sheet.classList.add('full'); hq.focus(); };
+    b.querySelector('#chHome').onclick = showSearch;
+    let t = 0;
+    hq.oninput = () => { clearTimeout(t); const v = hq.value.trim(); if (v.length < 2) { hl.innerHTML = ''; return; } t = setTimeout(async () => {
+      try { const res = await api.searchStations(v); hl.innerHTML = res.length ? res.map((x) => stationLi(x)).join('') : '<li class="group">No matching London stations</li>';
+        hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.setHome(x); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
+      } catch (e) { hl.innerHTML = `<li class="group">${esc(errorText(e))}</li>`; }
+    }, 250); };
+    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.setHome(recents[+x.dataset.home]); P.setPref('homeOffered', true); refresh(); }; });
+    b.querySelectorAll('[data-del]').forEach((x) => { x.onclick = () => { P.removeRecent(recents[+x.dataset.del].icsId); refresh(); }; });
+    const clr = b.querySelector('#clrRec'); if (clr) clr.onclick = () => { P.clearRecents(); refresh(); };
+    b.querySelectorAll('.swipe').forEach(swipeRow);
+    if (searchHome) showSearch();
+  });
+  sheet.addEventListener('close', () => sheet.classList.remove('full'), { once: true });
+}
+function swipeRow(row) {
+  const el = row.querySelector('[data-row]'); const W = 92; let x0 = null; let dx = 0; let open = false;
+  let moved = false;
+  el.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; moved = false; el.style.transition = 'none'; });
+  // A drag that starts on "Make home" must not also press it.
+  el.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  el.addEventListener('pointermove', (e) => {
+    if (x0 == null) return; dx = e.clientX - x0;
+    if (Math.abs(dx) > 6 && !moved) { moved = true; el.setPointerCapture?.(e.pointerId); }
+    el.style.transform = `translateX(${Math.max(-W - 20, Math.min(0, (open ? -W : 0) + dx))}px)`;
+  });
+  const end = () => { if (x0 == null) return; x0 = null; el.style.transition = '';
+    const pos = (open ? -W : 0) + dx; open = pos < -W / 2; el.style.transform = open ? `translateX(${-W}px)` : ''; row.classList.toggle('open', open); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
 }
 
 async function renderDestList(q) {
@@ -213,10 +302,11 @@ function statusRow(l, { star = false, open = false } = {}) {
   return `<li><details class="st"${open ? ' open' : ''}><summary>${row}</summary><div class="reason">${l.reasons.map(esc).join('<br><br>')}</div></details></li>`;
 }
 
+const spokenLine = (n) => (/\b(line|DLR|Tram)$/i.test(n) ? n : `${n} line`);
 // Short names keep three tiles across on small phones; the detail sheet shows the full name.
 const SHORT_NAME = { 'hammersmith-city': 'Hammersmith', 'waterloo-city': 'Waterloo & City', elizabeth: 'Elizabeth' };
 function statusTile(l) {
-  return `<button class="tile ${l.tone}" type="button" data-line="${l.id}" title="${esc(l.name)}"><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(SHORT_NAME[l.id] || l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
+  return `<button class="tile ${l.tone}" type="button" data-line="${l.id}" aria-label="${esc(spokenLine(l.name))}: ${esc(l.text)}. Opens details."><span class="bar" style="--lc:${lineColour(l.id)}"></span><span class="nm">${esc(SHORT_NAME[l.id] || l.name)}</span><span class="st">${esc(l.text)}</span></button>`;
 }
 
 // Home screen line status, sized never to need scrolling: your lines as tiles (compact when there
@@ -411,6 +501,7 @@ function bindJourney() {
     if (S.view !== 'home') navBack();
   });
   $('#btnGo').onclick = startGo;
+  $('#awake').onclick = () => { S.wantAwake = !S.wake; keepAwake(S.wantAwake); };
   $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
   $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
   $('#btnAlts').onclick = openAlternatives;
@@ -481,6 +572,12 @@ function tick(t) {
     : slackMin >= 2 ? `To keep your ${p.buffer} min buffer for this train, leave by ${fmtTime(j.deadline.latestLeave)} at the latest.`
       : extra ? `Includes ${p.buffer} min safety buffer${p.event ? ` and ${p.event} min event allowance` : ''}.` : '';
   $('#statusMsg').innerHTML = `<b>${esc(st.msg)}</b>${sub ? `<br>${esc(sub)}` : ''}`;
+  // Screen readers get one sentence, at minute precision, instead of a number changing every second.
+  const said = st.id === 'gone' ? 'Journey no longer possible. Searching for alternatives.'
+    : st.id === 'atRisk' ? `Leave time ${fmtTime(j.deadline.leave)} has passed. ${spoken(st.physicalMarginMs)} spare to still make it.`
+      : st.left > 0 ? `Leave in ${spoken(st.left)}, ${atMode ? 'at' : 'by'} ${fmtTime(j.deadline.leave)}.` : `Leave now, ${atMode ? 'at' : 'by'} ${fmtTime(j.deadline.leave)}.`;
+  if ($('#ringSay').textContent !== said) $('#ringSay').textContent = said;
+  updateLeaveNow(st, j);
   const pr = P.prefs();
   const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
@@ -525,8 +622,59 @@ function startGo() {
   const liveTimer = setInterval(() => { if (!document.hidden) fetchLive(); }, 30_000);
   const stopTick = startCountdown(goTick);
   S.stopGo = () => { clearInterval(liveTimer); stopTick(); };
+  if (S.wantAwake) keepAwake(true);
 }
-function endGo() { S.going = false; S.stopGo?.(); S.stopGo = null; }
+function endGo() { S.going = false; S.stopGo?.(); S.stopGo = null; keepAwake(false); }
+
+// ---------- keep the screen on in Go mode (Screen Wake Lock: iOS 16.4+, Android Chrome) ----------
+async function keepAwake(on) {
+  if (!('wakeLock' in navigator)) { renderAwake(); return; }
+  if (on && !S.wake) {
+    try { S.wake = await navigator.wakeLock.request('screen'); S.wake.addEventListener('release', () => { S.wake = null; renderAwake(); }); } catch { S.wake = null; }
+    if (!S.going) { S.wake?.release(); S.wake = null; } // Go mode ended while the request was pending
+  } else if (!on && S.wake) { const w = S.wake; S.wake = null; await w.release().catch(() => {}); }
+  renderAwake();
+}
+function renderAwake() {
+  const b = $('#awake'); const show = S.view === 'go' && 'wakeLock' in navigator;
+  b.hidden = !show; if (!show) return;
+  const on = !!S.wake; b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on);
+  b.textContent = on ? 'Screen stays on' : 'Screen can sleep';
+}
+// The system releases the lock when the app is hidden; take it back on return.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.going && S.wantAwake && !S.wake) keepAwake(true); });
+
+// ---------- full-screen "Leave now": the last 5 minutes before the leave-by time ----------
+const LEAVE_NOW_MS = 5 * MIN_MS;
+function updateLeaveNow(st, j) {
+  const box = $('#leaveNow');
+  const left = j.deadline.leave - now();
+  const phase = st.id === 'gone' || !['journey', 'go'].includes(S.view) ? null : st.id === 'atRisk' ? 'risk' : left <= LEAVE_NOW_MS ? 'warn' : null;
+  const key = `${j.key}|${j.deadline.leave}|${phase}`;
+  if (!phase || S.lnDismissed?.has(key)) { if (!box.hidden) hideLeaveNow(); return; }
+  box.dataset.tone = phase;
+  $('#lnK').textContent = phase === 'risk' ? 'Leave-by time has passed' : 'Time to go';
+  const cd = phase === 'risk' ? `<b>${mss(st.physicalMarginMs)}</b><small>left to still make your train</small>` : `<b>${mss(left)}</b><small>until you must be walking</small>`;
+  if ($('#lnCd').innerHTML !== cd) $('#lnCd').innerHTML = cd;
+  const leg = j.firstLeg; const trainAt = S.goLive?.matchedPlanned?.at || leg.dep;
+  const plat = S.goLive?.platform || leg.from.platform || ''; const platNum = (/(\d+[A-Z]?)\s*$/i.exec(plat) || [])[1];
+  const card = `<div class="ln-row"><div><small>Train</small><b>${lpill(leg)} ${fmtTime(trainAt)}</b></div>${platNum ? `<div class="r"><small>Platform</small><b>${esc(platNum)}</b></div>` : ''}</div>
+    <div class="ln-row">${leg.direction ? `<div><small>Towards</small><b class="sm">${esc(cleanName(leg.direction))}</b></div>` : '<div></div>'}<div class="r"><small>Walk</small><b class="sm">${Math.round(j.accessWalkMin)} min</b></div></div>`;
+  if ($('#lnCard').dataset.h !== card) { $('#lnCard').innerHTML = card; $('#lnCard').dataset.h = card; }
+  $('#lnWalk').innerHTML = `Head to <b>${esc(cleanName(j.departureStation.name))}</b>. About ${Math.round(j.accessWalkMin)} min${j.stationAccessMin ? `, including ${j.stationAccessMin} min inside the station` : ''}.`;
+  if (box.hidden) {
+    box.hidden = false; box.dataset.key = key; document.documentElement.classList.add('ln-open');
+    $('#lnH').focus({ preventScroll: true });
+    $('#lnSteps').onclick = () => dismissLeaveNow(false);
+    $('#lnGo').onclick = () => dismissLeaveNow(true);
+  }
+}
+function dismissLeaveNow(go) {
+  (S.lnDismissed ||= new Set()).add($('#leaveNow').dataset.key);
+  hideLeaveNow();
+  if (go && !S.going) startGo();
+}
+function hideLeaveNow() { $('#leaveNow').hidden = true; document.documentElement.classList.remove('ln-open'); }
 async function fetchLive() {
   const j = S.journey; if (!j) return;
   if (!PREDICTABLE.has(j.firstLeg.mode) || !j.firstLeg.from.id) { S.goLive = { unsupported: true }; goTick(); return; }
@@ -541,8 +689,14 @@ function goTick() {
   const g = goHtml(S.journey, now(), S.goLive, S.goStart || now());
   $('#goHero').dataset.tone = g.tone;
   $('#goCount').dataset.len = g.num.length > 6 ? 'long' : ''; $('#goCount').innerHTML = `${esc(g.num)}${g.unit ? `<small>${g.unit}</small>` : ''}`; $('#goAdvice').textContent = g.advice;
+  const leg = S.journey.firstLeg; const trainAt = S.goLive?.matchedPlanned?.at || leg.dep;
+  const goSaid = trainAt > now() ? `Your train leaves in ${spoken(trainAt - now())}.` : 'Your train has left.';
+  if ($('#goSay').textContent !== goSaid) $('#goSay').textContent = goSaid;
+  const plat = S.goLive?.platform || leg.from.platform || ''; const platNum = (/(\d+[A-Z]?)\s*$/i.exec(plat) || [])[1];
+  const nextSaid = (`${S.goLive?.matchedPlanned ? 'Your train' : 'Planned train'}: ${leg.lineName || 'train'}${/line$/i.test(leg.lineName || '') ? '' : ' line'} at ${fmtTime(trainAt)}${platNum ? `, platform ${platNum}` : ''}${leg.direction ? `, towards ${cleanName(leg.direction)}` : ''}.`);
   $('#goBar').style.width = `${Math.round(g.progress * 100)}%`; $('#goFrom').textContent = g.fromLabel; $('#goTo').textContent = g.toLabel;
-  if ($('#goNext').dataset.h !== g.next) { $('#goNext').innerHTML = g.next; $('#goNext').dataset.h = g.next; }
+  if ($('#goNext').dataset.h !== g.next) { $('#goNext').innerHTML = `<p class="sr-only" id="goNextSay"></p><div class="contents" aria-hidden="true">${g.next}</div>`; $('#goNext').dataset.h = g.next; }
+  if ($('#goNextSay').textContent !== nextSaid) $('#goNextSay').textContent = nextSaid;
   const stepsHtml = g.steps; const ol = $('#goSteps');
   if (ol.dataset.h !== stepsHtml) { const open = ol.querySelector('details')?.open; ol.innerHTML = stepsHtml; ol.dataset.h = stepsHtml; if (open) ol.querySelector('details')?.setAttribute('open', ''); }
   const box = $('#goTrains'); box.style.setProperty('--lcl', lineColour(S.journey.firstLeg.lineId, S.journey.firstLeg.mode));
@@ -753,6 +907,8 @@ function showView(v) {
   $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
   $('#btnRefresh').hidden = v !== 'journey'; $('#btnShare').hidden = v !== 'journey';
   if (v === 'home') renderChips();
+  if (v !== 'journey' && v !== 'go') hideLeaveNow();
+  renderAwake();
   if (from === v) return;
   window.scrollTo(0, 0);
 }
