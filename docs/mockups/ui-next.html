@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>LastCall UI improvements — mockup</title>
+<style>
+  :root {
+    --bg: #0A0E15; --surface: #131923; --s2: #1A2130; --line: #232B3B;
+    --text: #F3F5F8; --muted: #8A93A3; --faint: #5B6476;
+    --accent: #7ED3B6; --accent-ink: #08231B; --warn: #F2B544; --alert: #FF6B61;
+    --go-ok: linear-gradient(160deg, #18392F, #10241E); --go-warn: linear-gradient(160deg, #4A3812, #2A200C);
+    --go-sub: #B5D9CC; --accent-a: rgba(126,211,182,.22);
+    --disp: -apple-system, "SF Pro Display", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #E9E7E1; font-family: -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif; color: #12161D; padding: 36px 40px 40px; width: 2040px; }
+  h1 { font: 650 28px/1.2 var(--disp); letter-spacing: -.02em; }
+  .sub { color: #5B6270; font-size: 15px; margin: 6px 0 26px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; background: #DDE9E4; color: #2B6B57; border-radius: 6px; padding: 2px 7px; margin-left: 6px; vertical-align: 5px; }
+  .row { display: flex; gap: 30px; align-items: flex-start; }
+  .col { width: 360px; }
+  .num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #12161D; color: #fff; font-size: 12px; font-weight: 700; margin-right: 6px; vertical-align: 1px; }
+  .cap { font-size: 15px; font-weight: 650; margin: 16px 2px 4px; }
+  .cap-s { font-size: 13px; color: #4D5562; margin: 0 2px; line-height: 1.5; }
+  .cap-s li { margin-left: 16px; }
+
+  .phone { width: 360px; height: 780px; border-radius: 48px; overflow: hidden; position: relative; background: var(--bg); color: var(--text); box-shadow: 0 0 0 9px #1B1D22, 0 24px 60px rgba(0,0,0,.25); padding: 0 18px; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 112px; height: 33px; background: #000; border-radius: 20px; }
+  .sb { display: flex; justify-content: space-between; padding: 17px 18px 0 22px; font-size: 15px; font-weight: 600; height: 52px; }
+  .sb i { font-style: normal; font-size: 12px; letter-spacing: 2px; }
+  .top { display: flex; align-items: center; justify-content: space-between; height: 48px; }
+  .back { color: var(--muted); font-size: 16px; }
+  .gear { width: 40px; height: 40px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+  .brand { font: 600 18px var(--disp); display: flex; align-items: center; gap: 9px; }
+  .brand::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(126,211,182,.22); }
+  .brand small { font: 500 12px var(--disp); color: var(--muted); margin-left: 2px; }
+
+  /* Onboarding */
+  .dots { display: flex; gap: 6px; margin: 18px 0 26px; }
+  .dots i { height: 5px; flex: 1; border-radius: 3px; background: var(--s2); }
+  .dots i.on { background: var(--accent); }
+  .ob-k { font-size: 13px; color: var(--accent); font-weight: 600; }
+  .ob-h { font: 650 30px/1.15 var(--disp); letter-spacing: -.02em; margin: 6px 0 8px; }
+  .ob-p { color: var(--muted); font-size: 15px; line-height: 1.45; }
+  .field { margin-top: 22px; background: var(--surface); border-radius: 16px; padding: 14px 16px; display: flex; align-items: center; gap: 10px; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .field span { font-size: 17px; } .field .caret { width: 2px; height: 20px; background: var(--accent); margin-left: -8px; }
+  .res { margin-top: 10px; background: var(--surface); border-radius: 16px; padding: 4px 16px; }
+  .res div { padding: 12px 0; display: flex; gap: 12px; align-items: center; }
+  .res div + div { border-top: 1px solid var(--line); }
+  .res b { font-weight: 600; font-size: 15px; display: block; } .res small { color: var(--muted); font-size: 12.5px; }
+  .res .ic { width: 32px; height: 32px; border-radius: 10px; background: var(--s2); display: grid; place-items: center; font-size: 14px; color: var(--muted); flex: none; }
+  .ob-foot { position: absolute; left: 18px; right: 18px; bottom: 26px; display: flex; gap: 10px; }
+  .btn { height: 56px; border-radius: 18px; display: grid; place-items: center; font: 600 17px var(--disp); flex: 1; }
+  .btn.p { background: var(--accent); color: var(--accent-ink); }
+  .btn.g { background: var(--surface); color: var(--muted); flex: 0 0 96px; }
+  .lgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+  .lt { background: var(--surface); border-radius: 14px; padding: 11px 12px; display: grid; grid-template-columns: 4px 1fr auto; gap: 10px; align-items: center; font-size: 14.5px; font-weight: 550; }
+  .lt .b { height: 24px; border-radius: 2px; }
+  .lt .st { color: var(--faint); font-size: 17px; }
+  .lt.on { box-shadow: inset 0 0 0 1.5px var(--accent); } .lt.on .st { color: var(--accent); }
+  .ob-note { color: var(--muted); font-size: 13px; margin-top: 14px; }
+
+  /* Home with pinned Home + recents sheet */
+  .home-dim { opacity: .35; }
+  .route { background: var(--surface); border-radius: 22px; padding: 4px 16px; margin-top: 6px; }
+  .rr { padding: 12px 0 12px 30px; position: relative; } .rr + .rr { border-top: 1px solid var(--line); }
+  .rr small { color: var(--muted); font-size: 12px; display: block; } .rr b { font-size: 17px; font-weight: 600; }
+  .rr::before { content: ""; position: absolute; left: 4px; top: 22px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--faint); }
+  .rr.f::before { background: var(--accent); border-color: var(--accent); }
+  .chips { display: flex; gap: 8px; align-items: center; margin-top: 12px; white-space: nowrap; }
+  .chips .h { color: var(--muted); font-size: 13px; }
+  .chip { background: var(--surface); border-radius: 20px; padding: 8px 13px; font-size: 14.5px; font-weight: 550; }
+  .chip.home { background: var(--accent); color: var(--accent-ink); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: #0F141C; border-radius: 28px 28px 0 0; padding: 10px 18px 30px; box-shadow: 0 -10px 40px rgba(0,0,0,.5); }
+  .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
+  .sh-h { display: flex; justify-content: space-between; align-items: center; }
+  .sh-h h2 { font: 650 22px var(--disp); } .sh-h span { color: var(--accent); font-size: 15px; font-weight: 600; }
+  .sh-l { font-size: 12.5px; color: var(--muted); margin: 16px 2px 8px; text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+  .place { background: var(--surface); border-radius: 16px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; }
+  .place .ic { width: 34px; height: 34px; border-radius: 11px; background: var(--s2); display: grid; place-items: center; font-size: 15px; flex: none; color: var(--muted); }
+  .place.homep .ic { background: var(--accent); color: var(--accent-ink); }
+  .place b { font-size: 15.5px; font-weight: 600; display: block; } .place small { color: var(--muted); font-size: 12.5px; }
+  .place .act { margin-left: auto; color: var(--accent); font-size: 14px; font-weight: 600; }
+  .place .pin { margin-left: auto; color: var(--faint); font-size: 13px; border: 1px solid var(--line); border-radius: 10px; padding: 5px 9px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .swipe { position: relative; height: 60px; border-radius: 16px; overflow: hidden; background: var(--alert); }
+  .swipe .del { position: absolute; right: 0; top: 0; bottom: 0; width: 92px; display: grid; place-items: center; color: #fff; font-weight: 650; font-size: 15px; }
+  .swipe .place { position: absolute; inset: 0; right: 92px; border-radius: 16px 0 0 16px; }
+  .hint { color: var(--faint); font-size: 12.5px; margin-top: 12px; text-align: center; }
+
+  /* Go */
+  .awake { display: inline-flex; align-items: center; gap: 7px; background: var(--accent-a); color: var(--accent); border-radius: 20px; padding: 7px 12px; font-size: 13px; font-weight: 600; }
+  .awake::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(126,211,182,.3); }
+  .go-hero { background: var(--go-ok); border-radius: 26px; padding: 20px; margin-top: 8px; }
+  .go-lb { font-size: 13px; color: var(--go-sub); }
+  .go-big { font: 600 66px/1 var(--disp); letter-spacing: -.03em; margin: 8px 0 8px; }
+  .go-big small { font-size: .36em; color: var(--go-sub); font-weight: 500; margin-left: 4px; letter-spacing: 0; }
+  .go-adv { font-size: 15px; line-height: 1.4; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(243,245,248,.14); margin: 16px 0 8px; } .bar i { display: block; height: 100%; width: 38%; border-radius: 3px; background: var(--accent); }
+  .bar-l { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--go-sub); }
+  .card { background: var(--surface); border-radius: 22px; padding: 16px; margin-top: 10px; }
+  .nx { display: flex; justify-content: space-between; align-items: flex-end; }
+  .nx small { color: var(--muted); font-size: 12.5px; display: block; margin-bottom: 8px; }
+  .lp { display: inline-block; background: #003688; color: #fff; font-size: 13px; font-weight: 700; padding: 4px 9px; border-radius: 8px; vertical-align: 4px; margin-right: 8px; }
+  .nx .t { font: 600 24px var(--disp); }
+  .nx .pl { text-align: right; } .nx .pl b { font: 600 24px var(--disp); display: block; } .nx .pl span { font-size: 12px; color: var(--muted); }
+  .chk { list-style: none; }
+  .chk li { display: grid; grid-template-columns: 24px 1fr auto; gap: 12px; padding: 11px 0; font-size: 14.5px; line-height: 1.35; }
+  .chk li + li { border-top: 1px solid var(--line); }
+  .chk .d { width: 22px; height: 22px; border-radius: 50%; background: var(--s2); }
+  .chk .d.now { background: var(--accent); }
+  .chk small { color: var(--muted); font-size: 12.5px; display: block; }
+  .chk .tm { font-weight: 600; font-variant-numeric: tabular-nums; } .chk .tm.a { color: var(--accent); }
+  .vo { position: absolute; width: 26px; height: 26px; border-radius: 50%; background: #5B8CFF; color: #fff; font: 700 13px/26px var(--disp); text-align: center; box-shadow: 0 0 0 3px rgba(91,140,255,.35); }
+  .vo-ring { position: absolute; border: 2.5px solid #5B8CFF; border-radius: 22px; }
+
+  /* Full-screen leave now */
+  .full { background: var(--go-warn); }
+  .full .lnk { font-size: 15px; font-weight: 700; letter-spacing: .08em; color: var(--warn); margin-top: 34px; }
+  .full .huge { font: 700 76px/0.95 var(--disp); letter-spacing: -.03em; margin-top: 10px; }
+  .full .cd { font: 600 30px var(--disp); color: var(--warn); margin-top: 18px; font-variant-numeric: tabular-nums; }
+  .full .cd small { font-size: 15px; color: #E9D7AE; font-weight: 500; margin-left: 4px; }
+  .full .big-card { background: rgba(0,0,0,.28); border-radius: 22px; padding: 18px; margin-top: 26px; }
+  .full .bc-row { display: flex; justify-content: space-between; align-items: center; }
+  .full .bc-row + .bc-row { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+  .full .bc-row small { font-size: 12.5px; color: #E9D7AE; display: block; }
+  .full .bc-row b { font: 600 22px var(--disp); }
+  .full .walk { margin-top: 16px; font-size: 16px; line-height: 1.45; color: #F7EAD0; }
+  .full .walk b { color: #fff; }
+  .full .ob-foot .btn.p { background: var(--warn); color: #2A1E05; }
+  .full .ob-foot .btn.g { background: rgba(0,0,0,.3); color: #F3E5C8; }
+
+  .notes { margin-top: 34px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; }
+  .note { background: #fff; border-radius: 18px; padding: 18px 20px; }
+  .note h3 { font-size: 15px; margin-bottom: 8px; }
+  .note li { font-size: 13.5px; line-height: 1.5; color: #333A45; margin-left: 18px; }
+  .note p { font-size: 13.5px; line-height: 1.5; color: #333A45; }
+  .say { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; background: #EEF2FF; color: #23347A; border-radius: 8px; padding: 6px 9px; margin-top: 6px; line-height: 1.45; }
+  .say b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #5B8CFF; color: #fff; font: 700 11px var(--disp); margin-right: 6px; }
+</style>
+</head>
+<body>
+  <h1>LastCall: UI improvements <span class="tag">MOCKUP · SAMPLE DATA</span></h1>
+  <p class="sub">First-run setup, pinned Home and recents you can manage, screen kept awake in Go mode, a full-screen "Leave now", and VoiceOver labels. Shown in dark mode; light mode follows the same layout.</p>
+
+  <div class="row">
+    <!-- 1a. Onboarding step 1 -->
+    <div class="col">
+      <div class="phone">
+        <div class="island"></div><div class="sb"><span>21:40</span><i>●●● ▮</i></div>
+        <div class="dots"><i class="on"></i><i></i><i></i></div>
+        <div class="ob-k">Step 1 of 3</div>
+        <div class="ob-h">Where's home?</div>
+        <p class="ob-p">We'll keep it one tap away, so finding your last train home takes a second.</p>
+        <div class="field"><span>Canons Pa</span><i class="caret"></i></div>
+        <div class="res">
+          <div><span class="ic">🚇</span><span><b>Canons Park</b><small>Station · Jubilee line</small></span></div>
+          <div><span class="ic">📍</span><span><b>Canons Park, Edgware</b><small>Area</small></span></div>
+          <div><span class="ic">📍</span><span><b>Canons Park Close</b><small>Street · Edgware HA8</small></span></div>
+        </div>
+        <div class="ob-foot"><div class="btn g">Skip</div><div class="btn p">Next</div></div>
+      </div>
+      <div class="cap"><span class="num">1</span>First-run setup: Home</div>
+      <ul class="cap-s"><li>Only shown once, on first open. Skip is always there.</li><li>Uses the same place search as the app.</li></ul>
+    </div>
+
+    <!-- 1b. Onboarding step 2 -->
+    <div class="col">
+      <div class="phone">
+        <div class="island"></div><div class="sb"><span>21:41</span><i>●●● ▮</i></div>
+        <div class="dots"><i class="on"></i><i class="on"></i><i></i></div>
+        <div class="ob-k">Step 2 of 3</div>
+        <div class="ob-h">Which lines do you use?</div>
+        <p class="ob-p">Their status shows on your home screen. Lines on your route home are picked already.</p>
+        <div class="lgrid">
+          <div class="lt on"><span class="b" style="background:#A0A5A9"></span>Jubilee<span class="st">★</span></div>
+          <div class="lt on"><span class="b" style="background:#9B0056"></span>Metropolitan<span class="st">★</span></div>
+          <div class="lt on"><span class="b" style="background:#E32017"></span>Central<span class="st">★</span></div>
+          <div class="lt"><span class="b" style="background:#000;box-shadow:0 0 0 1px #333"></span>Northern<span class="st">☆</span></div>
+          <div class="lt"><span class="b" style="background:#003688"></span>Piccadilly<span class="st">☆</span></div>
+          <div class="lt"><span class="b" style="background:#0098D4"></span>Victoria<span class="st">☆</span></div>
+          <div class="lt"><span class="b" style="background:#6950A1"></span>Elizabeth<span class="st">☆</span></div>
+          <div class="lt"><span class="b" style="background:#FA7B05"></span>Overground<span class="st">☆</span></div>
+        </div>
+        <p class="ob-note">More lines (DLR, trams, Overground routes) under "Show all".</p>
+        <div class="ob-foot"><div class="btn g">Back</div><div class="btn p">Next</div></div>
+      </div>
+      <div class="cap"><span class="num">1</span>First-run setup: lines, then alerts</div>
+      <ul class="cap-s"><li>Step 3 explains alerts in one sentence, then shows the normal iPhone/Android permission prompt.</li><li>Ends on the home screen with Home pinned.</li></ul>
+    </div>
+
+    <!-- 2. Pinned Home + manage recents -->
+    <div class="col">
+      <div class="phone">
+        <div class="island"></div><div class="sb"><span>22:58</span><i>●●● ▮</i></div>
+        <div class="home-dim">
+          <div class="top"><span class="brand">LastCall <small>v1.9</small></span><span class="gear">⚙</span></div>
+          <div class="route">
+            <div class="rr f"><small>From</small><b>Current location</b></div>
+            <div class="rr"><small>To</small><b>Where to?</b></div>
+          </div>
+          <div class="chips"><span class="h">Places</span><span class="chip home">⌂ Home</span><span class="chip">Queensbury</span><span class="chip">Baker St</span></div>
+        </div>
+        <div class="sheet">
+          <div class="grab"></div>
+          <div class="sh-h"><h2>Your places</h2><span>Done</span></div>
+          <div class="sh-l">Home</div>
+          <div class="place homep"><span class="ic">⌂</span><span><b>Canons Park</b><small>Station · Jubilee line</small></span><span class="act">Change</span></div>
+          <div class="sh-l">Recent</div>
+          <div class="stack">
+            <div class="place"><span class="ic">🕘</span><span><b>Queensbury</b><small>Station · Jubilee line</small></span><span class="pin">Make home</span></div>
+            <div class="swipe"><div class="place"><span class="ic">🕘</span><span><b>Baker Street</b><small>Station · 5 lines</small></span></div><div class="del">Delete</div></div>
+            <div class="place"><span class="ic">🕘</span><span><b>Harrow-on-the-Hill</b><small>Station · Metropolitan</small></span><span class="pin">Make home</span></div>
+          </div>
+          <div class="hint">Swipe left to remove · Clear all recents</div>
+        </div>
+      </div>
+      <div class="cap"><span class="num">2</span>Pinned Home and managing recents</div>
+      <ul class="cap-s"><li>Home is always the first chip; one tap plans it.</li><li>Long-press a chip (or tap "Places") to open this sheet.</li><li>Swipe to delete; "Make home" swaps it in.</li></ul>
+    </div>
+
+    <!-- 3. Go mode: screen awake + VoiceOver -->
+    <div class="col">
+      <div class="phone">
+        <div class="island"></div><div class="sb"><span>23:41</span><i>●●● ▮</i></div>
+        <div class="top"><span class="back">‹ Countdown</span><span class="awake">Screen stays on</span></div>
+        <div class="go-hero">
+          <div class="go-lb">Your train leaves in</div>
+          <div class="go-big">20<small>min</small></div>
+          <div class="go-adv">On track. Walk now and you'll be on the platform 14 min before it leaves.</div>
+          <div class="bar"><i></i></div>
+          <div class="bar-l"><span>Left 23:41</span><span>Train 00:02</span></div>
+        </div>
+        <div class="card">
+          <div class="nx"><div><small>Planned train</small><span class="lp">Piccadilly</span><span class="t">00:02</span></div><div class="pl"><b>1</b><span>Platform</span></div></div>
+        </div>
+        <div class="card" style="padding:6px 16px">
+          <ul class="chk">
+            <li><span class="d now"></span><span>Walk to Covent Garden<small>620 m · about 7 min</small></span><span class="tm a">23:41</span></li>
+            <li><span class="d"></span><span>Board Piccadilly line<small>Westbound · Platform 1</small></span><span class="tm">00:02</span></li>
+            <li><span class="d"></span><span>Change at King's Cross<small>Metropolitan line</small></span><span class="tm">00:20</span></li>
+          </ul>
+        </div>
+        <span class="vo-ring" style="left:12px; top:106px; width:336px; height:230px"></span><span class="vo" style="left:326px; top:96px">1</span>
+        <span class="vo-ring" style="left:12px; top:341px; width:336px; height:88px; border-radius:24px"></span><span class="vo" style="left:326px; top:331px">2</span>
+        <span class="vo-ring" style="left:200px; top:58px; width:146px; height:38px; border-radius:20px"></span><span class="vo" style="left:186px; top:48px">3</span>
+      </div>
+      <div class="cap"><span class="num">3</span>Go mode keeps the screen on</div>
+      <ul class="cap-s"><li>The screen won't dim or lock while Go mode is open (iOS 16.4+, Android Chrome). Stops when you leave Go mode.</li><li>Blue rings show VoiceOver groups (see notes below).</li></ul>
+    </div>
+
+    <!-- 4. Full-screen leave now -->
+    <div class="col">
+      <div class="phone full">
+        <div class="island"></div><div class="sb"><span>23:50</span><i>●●● ▮</i></div>
+        <div class="lnk">TIME TO GO</div>
+        <div class="huge">Leave<br>now</div>
+        <div class="cd">4:52<small>until you must be walking</small></div>
+        <div class="big-card">
+          <div class="bc-row"><div><small>Train</small><b><span class="lp">Piccadilly</span>00:02</b></div><div style="text-align:right"><small>Platform</small><b>1</b></div></div>
+          <div class="bc-row"><div><small>Direction</small><b style="font-size:18px">Westbound</b></div><div style="text-align:right"><small>Walk</small><b style="font-size:18px">7 min</b></div></div>
+        </div>
+        <p class="walk">Head to <b>Covent Garden</b>. About 7 min, including 3 min inside the station.</p>
+        <div class="ob-foot"><div class="btn g">Steps</div><div class="btn p">I'm on my way</div></div>
+      </div>
+      <div class="cap"><span class="num">4</span>Full-screen "Leave now"</div>
+      <ul class="cap-s"><li>Takes over Go mode in the last 5 minutes before your leave-by time.</li><li>Big type for a quick glance. "I'm on my way" returns to the steps.</li><li>Turns red if the leave-by time passes.</li></ul>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h3>VoiceOver: what's read aloud (screen 3)</h3>
+      <p class="say"><b>1</b>Your train leaves in 20 minutes. On track. Walk now and you'll be on the platform 14 minutes before it leaves.</p>
+      <p class="say"><b>2</b>Planned train: Piccadilly line at 00:02, platform 1.</p>
+      <p class="say"><b>3</b>Screen stays on. Double-tap to allow the screen to sleep.</p>
+    </div>
+    <div class="note"><h3>VoiceOver: other fixes</h3><ul>
+      <li>Countdown ring read as one sentence, updated once a minute (not every second).</li>
+      <li>Line tiles read as "Central line, minor delays. Button, opens details."</li>
+      <li>"Leave now" is announced the moment it appears.</li>
+    </ul></div>
+    <div class="note"><h3>Effort</h3><ul>
+      <li>Keep screen on, full-screen Leave now, VoiceOver: small.</li>
+      <li>Pinned Home and managing recents: small to medium.</li>
+      <li>First-run setup: medium.</li>
+    </ul></div>
+    <div class="note"><h3>Existing users</h3><ul>
+      <li>Won't see first-run setup. Their most-used recent is offered as Home once.</li>
+      <li>Saved lines, alerts and plans are kept.</li>
+    </ul></div>
+  </div>
+</body>
+</html>
