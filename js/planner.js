@@ -262,3 +262,15 @@ function coversJourney(ls, j) {
     return (!Number.isFinite(f) || f <= j.arrival) && (!Number.isFinite(t) || t >= j.firstDep);
   });
 }
+
+/** First rail journey of the next service day (shown when the last train has gone). */
+export async function planFirstTrain({ origin, dest, prefs, now = Date.now(), api = tfl }) {
+  const sn = serviceNight(now);
+  const pace = PACE[prefs.pace] || PACE.normal;
+  const from = `${origin.lat.toFixed(5)},${origin.lon.toFixed(5)}`;
+  const raw = await api.journeys(from, dest.icsId, Math.max(now, sn.end), { walkingSpeed: pace.tfl, stepFree: prefs.stepFree, cacheMs: 300_000 });
+  const list = (raw.journeys || []).map((r) => normaliseJourney(r)).filter((j) => j && j.viable && j.changes <= prefs.maxChanges)
+    .map((j) => ({ ...j, deadline: deadlineFor(j, prefs) })).filter((j) => j.deadline.latestPhysical > now)
+    .sort((a, b) => a.firstDep - b.firstDep);
+  return list[0] || null;
+}

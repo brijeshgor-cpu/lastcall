@@ -114,7 +114,7 @@ export async function walkRoute(fromLatLon, toId, atEpoch, walkingSpeed) {
   return {
     durationMin: j.duration,
     distanceM: legs.reduce((a, l) => a + (l.distance || 0), 0),
-    steps: legs.flatMap((l) => l.instruction?.steps || []),
+    steps: legs.flatMap((l) => l.instruction?.steps || []).map((st) => `${st.descriptionHeading || ''} ${st.description || ''}`.trim()).filter(Boolean),
     entrance: legs.at(-1)?.arrivalPoint?.commonName || null,
   };
 }

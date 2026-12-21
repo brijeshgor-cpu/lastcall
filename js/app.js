@@ -2,7 +2,8 @@
 import * as tfl from './tfl.js';
 import { CONFIG, setApiBase } from './config.js';
 import { fmtTime, fmtCountdown, londonParts, londonToEpoch } from './time.js';
-import { planLastJourney, planNightOptions, PACE } from './planner.js';
+import { planLastJourney, planNightOptions, planFirstTrain, PACE } from './planner.js';
+import { goHtml, relevantArrivals } from './go.js';
 import { deadlineFor, statusAt } from './deadline.js';
 import { getPosition, permissionState, inCoverage } from './location.js';
 import { startCountdown } from './countdown.js';
@@ -31,7 +32,7 @@ if (MOCK) {
 const now = () => Date.now() + clockOffset;
 
 // ---------- state ----------
-const S = { lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+const S = { going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
 $('#appVersion').textContent = `LastCall v${APP_VERSION}`;
@@ -222,7 +223,10 @@ function errorText(e) {
 
 // ---------- journey screen ----------
 function bindJourney() {
-  $('#btnBack').onclick = $('#btnBack2').onclick = () => { stopActive(); S.chosenKey = null; showView('home'); };
+  $('#btnBack').onclick = $('#btnBack2').onclick = () => { endGo(); stopActive(); S.chosenKey = null; showView('home'); };
+  $('#btnGo').onclick = startGo;
+  $('#btnGoBack').onclick = () => { endGo(); showView('journey'); };
+  $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
   $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
   $('#btnAlts').onclick = openAlternatives;
   $('#btnRemind').onclick = openReminders;
@@ -234,7 +238,8 @@ function bindJourney() {
 
 function showJourney(j, changeMsg) {
   S.journey = { ...j, deadline: deadlineFor(j, P.effectivePrefs(S.dest)) };
-  showView('journey');
+  showView(S.going ? 'go' : 'journey');
+  if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
   $('#summary').innerHTML = summaryHtml(S.journey, S.dest.name);
   $('#timeline').innerHTML = timelineHtml(S.journey, S.dest.name);
   const notes = (S.result.notes || []).map((t) => ({ kind: 'note', text: t }));
@@ -280,6 +285,40 @@ function tick(t) {
   if (S.cached || (S.statusAt && Date.now() - Math.max(S.statusAt, S.result.searchedAt) > CONFIG.staleAfterMs)) updateDataStatus();
 }
 
+// ---------- on the way ----------
+const PREDICTABLE = new Set(['tube', 'dlr', 'overground', 'elizabeth-line', 'tram']);
+function startGo() {
+  S.going = true; S.goLive = null; $('#goChange').hidden = true;
+  showView('go');
+  const st = S.journey.departureStation; const isApple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+  const dest = Number.isFinite(st.lat) ? `${st.lat},${st.lon}` : encodeURIComponent(`${cleanName(st.name)} station, London`);
+  $('#goMaps').href = isApple ? `https://maps.apple.com/?daddr=${dest}&dirflg=w` : `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=walking`;
+  fetchLive();
+  const liveTimer = setInterval(() => { if (!document.hidden) fetchLive(); }, 30_000);
+  const stopTick = startCountdown(goTick);
+  S.stopGo = () => { clearInterval(liveTimer); stopTick(); };
+}
+function endGo() { S.going = false; S.stopGo?.(); S.stopGo = null; }
+async function fetchLive() {
+  const j = S.journey; if (!j) return;
+  if (!PREDICTABLE.has(j.firstLeg.mode) || !j.firstLeg.from.id) { S.goLive = { unsupported: true }; goTick(); return; }
+  try {
+    const preds = await api.arrivals(j.firstLeg.from.id);
+    S.goLive = { ...relevantArrivals(j, preds, now()), at: Date.now() };
+  } catch (e) { S.goLive = { error: errorText(e) }; }
+  goTick();
+}
+function goTick() {
+  if (!S.going || !S.journey) return;
+  const g = goHtml(S.journey, now(), S.goLive);
+  $('#goHero').dataset.tone = g.tone;
+  $('#goCount').textContent = g.count; $('#goLabel').textContent = g.label; $('#goAdvice').textContent = g.advice;
+  const stepsHtml = g.steps; const ol = $('#goSteps');
+  if (ol.dataset.h !== stepsHtml) { const open = ol.querySelector('details')?.open; ol.innerHTML = stepsHtml; ol.dataset.h = stepsHtml; if (open) ol.querySelector('details')?.setAttribute('open', ''); }
+  const box = $('#goTrains'); box.style.setProperty('--lcl', lineColour(S.journey.firstLeg.lineId, S.journey.firstLeg.mode));
+  if (box.dataset.h !== g.trains) { box.innerHTML = g.trains; box.dataset.h = g.trains; }
+}
+
 function stopActive() { S.stopCountdown?.(); S.stopMonitor?.(); S.stopCountdown = S.stopMonitor = null; }
 
 // ---------- overnight & missed ----------
@@ -299,11 +338,23 @@ async function showMissed(r, prev) {
     ? 'TfL does not run Underground, Overground, Elizabeth line, DLR, tram or most rail services on Christmas Day. Check for limited bus services below.'
     : `No rail journey to ${cleanName(S.dest.name)} can still be completed tonight from here with your settings (${P.effectivePrefs(S.dest).bufferMin} min buffer, up to ${metres(P.prefs().maxWalkM)} walking).`;
   $('#otherList').innerHTML = '<p class="hero-sub">Looking for night buses and mixed routes…</p>';
-  $('#otherExtra').innerHTML = taxiHtml();
+  $('#otherExtra').innerHTML = '<div id="firstTrain"></div>' + taxiHtml();
+  planFirstTrain({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api })
+    .then((j) => { const box = $('#firstTrain'); if (box) box.innerHTML = j ? firstTrainHtml(j) : ''; })
+    .catch(() => {});
   try {
     const opts = await planNightOptions({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api });
     $('#otherList').innerHTML = opts.length ? `<div class="label">Verified by TfL Journey Planner</div>${opts.map((j) => nightOptionHtml(j, now())).join('')}` : '<p class="hero-sub">TfL found no bus or rail journeys right now.</p>';
   } catch (e) { $('#otherList').innerHTML = `<p class="hero-sub">${esc(errorText(e))}</p>`; }
+}
+
+function firstTrainHtml(j) {
+  const transit = j.legs.filter((l) => !l.isWalk);
+  return `<div class="alt first"><h3>First train in the morning</h3>
+    <div class="big">Leave ${fmtTime(j.deadline.leave)}</div>
+    <p>${transit.map((l) => `<span class="line-tag" style="--lc:${lineColour(l.lineId, l.mode)}">${esc(l.lineName)}</span>`).join(' → ')}</p>
+    <p>Train ${fmtTime(j.firstDep)} from ${esc(cleanName(j.departureStation.name))} · arrive ${fmtTime(j.arrival)} · ${j.changes === 0 ? 'direct' : `${j.changes} change${j.changes > 1 ? 's' : ''}`}</p>
+    <p>Timetable from the TfL Journey Planner.</p></div>`;
 }
 
 function taxiHtml() {
@@ -428,7 +479,7 @@ function prefsChanged() {
 
 // ---------- chrome ----------
 function showView(v) {
-  $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other';
+  $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other'; $('#viewGo').hidden = v !== 'go';
   window.scrollTo(0, 0);
 }
 function loading(text) { $('#loading').hidden = !text; if (text) $('#loadingText').textContent = `${text}…`; }

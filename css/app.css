@@ -75,12 +75,12 @@ button { font: inherit; color: inherit; }
 .summary dd { margin: 2px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .timeline { list-style: none; margin: 16px 0; padding: 0; }
-.timeline li { display: grid; grid-template-columns: 52px 18px 1fr; column-gap: 10px; min-height: 44px; }
+.timeline > li { display: grid; grid-template-columns: 52px 18px 1fr; column-gap: 10px; min-height: 44px; }
 .timeline .t { font-variant-numeric: tabular-nums; font-weight: 600; padding-top: 1px; }
 .timeline .rail { position: relative; display: flex; justify-content: center; }
 .timeline .rail::before { content: ""; position: absolute; top: 0; bottom: 0; width: 3px; background: var(--seg, var(--line)); border-radius: 2px; }
 .timeline .rail.walk::before { background: repeating-linear-gradient(to bottom, var(--muted) 0 3px, transparent 3px 7px); width: 2px; }
-.timeline li:last-child .rail::before { bottom: 60%; }
+.timeline > li:last-child .rail::before { bottom: 60%; }
 .timeline .rail i { position: relative; margin-top: 4px; width: 11px; height: 11px; border-radius: 50%; background: var(--bg); border: 2.5px solid var(--dot, var(--muted)); }
 .timeline .what { padding-bottom: 14px; font-size: 15px; line-height: 1.35; }
 .timeline .what small { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
@@ -142,3 +142,18 @@ details.st .reason { padding: 0 14px 14px 18px; font-size: 14px; line-height: 1.
 .st-empty { padding: 14px; font-size: 14px; color: var(--muted); }
 .status-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .status-group { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 18px 0 6px; }
+
+/* On the way */
+.go-btn { margin-top: 14px; }
+.go-actions { grid-template-columns: 1fr 1fr; }
+.btn-link { display: grid; place-items: center; text-decoration: none; color: var(--text); }
+.go-steps > li { grid-template-columns: 52px 1fr; }
+.go-steps > li > .what { padding: 0 0 14px 12px; border-left: 3px solid var(--line); }
+.go-steps > li.done { opacity: .45; }
+.go-steps > li.now > .what { border-left-color: var(--accent); }
+.go-steps > li.now > .t { color: var(--accent); }
+.go-steps .steps { margin: 8px 0 0; }
+.alt.first { border-top: 1px solid var(--line); }
+.go-steps details { margin-top: 6px; font-size: 14px; }
+.go-steps summary { color: var(--accent); cursor: pointer; min-height: 32px; }
+.go-steps .steps li { margin: 2px 0; }

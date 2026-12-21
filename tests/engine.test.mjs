@@ -202,3 +202,27 @@ test('access walk includes TfL station access time (IDEST) without double counti
   assert.equal(j.accessWalkMin, 7); assert.equal(j.stationAccessMin, 5);
   assert.equal(fmtTime(deadlineFor(j, prefs).leave), '23:20'); // 23:37 − 7 − 10, access not added twice
 });
+
+// ---------- v1.1: leaving-now and first train ----------
+import { relevantArrivals } from '../js/go.js';
+import { planFirstTrain } from '../js/planner.js';
+test('live departures keep the planned train\'s platform only', () => {
+  const dep = Date.UTC(2026, 11, 21, 23, 0);
+  const j = { firstLeg: { lineId: 'bakerloo', dep, direction: "Queen's Park Underground Station" } };
+  const iso = (m) => new Date(dep + m * MIN).toISOString();
+  const preds = [
+    { lineId: 'bakerloo', platformName: 'Northbound - Platform 1', destinationName: 'Stonebridge Park Underground Station', expectedArrival: iso(1), vehicleId: 'a' },
+    { lineId: 'bakerloo', platformName: 'Southbound - Platform 2', destinationName: 'Elephant & Castle Underground Station', expectedArrival: iso(-2), vehicleId: 'b' },
+    { lineId: 'northern', platformName: 'Northbound - Platform 5', destinationName: 'High Barnet', expectedArrival: iso(0), vehicleId: 'c' },
+    { lineId: 'bakerloo', platformName: 'Northbound - Platform 1', destinationName: "Queen's Park Underground Station", expectedArrival: iso(9), vehicleId: 'd' },
+  ];
+  const r = relevantArrivals(j, preds, dep - 10 * MIN);
+  assert.equal(r.platform, 'Northbound - Platform 1');
+  assert.deepEqual(r.trains.map((t) => t.vehicleId), ['a', 'd']);
+  assert.equal(r.matchedPlanned.vehicleId, 'a');
+});
+test('first train tomorrow after the last train has gone (MOCK)', async () => {
+  const api = mockApi(makeMockNetwork());
+  const j = await planFirstTrain({ origin, dest, prefs, now: at(2026, 12, 22, 0, 40), api });
+  assert.equal(fmtTime(j.firstDep), '05:32');
+});

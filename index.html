@@ -74,11 +74,32 @@
       <ol class="timeline" id="timeline"></ol>
       <div id="warnings" class="warnings"></div>
       <p class="meta" id="meta"></p>
+      <button id="btnGo" class="primary go-btn" type="button">I'm leaving now</button>
       <div class="actions">
         <button id="btnRemind" class="secondary" type="button">Reminder</button>
         <button id="btnAlts" class="secondary" type="button">Alternatives</button>
         <button id="btnRefresh" class="secondary" type="button">Refresh</button>
         <button id="btnShare" class="secondary" type="button">Share</button>
+      </div>
+    </main>
+
+    <!-- ON THE WAY -->
+    <main id="viewGo" class="view" hidden>
+      <button id="btnGoBack" class="link back" type="button">‹ Back to countdown</button>
+      <section class="hero" id="goHero">
+        <div class="hero-label">Your train leaves in</div>
+        <div class="count" id="goCount">--:--:--</div>
+        <div class="leave-by" id="goLabel"></div>
+        <div class="status-msg" id="goAdvice" aria-live="polite"></div>
+      </section>
+      <div id="goChange" class="change" role="alert" hidden></div>
+      <div class="label" style="margin-top:18px">Next steps</div>
+      <ol class="timeline go-steps" id="goSteps"></ol>
+      <div class="label" style="margin-top:8px">Live departures</div>
+      <div id="goTrains"></div>
+      <div class="actions go-actions">
+        <a id="goMaps" class="secondary btn-link" target="_blank" rel="noopener">Walking directions</a>
+        <button id="goRefresh" class="secondary" type="button">Refresh</button>
       </div>
     </main>
 
