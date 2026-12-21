@@ -3,14 +3,20 @@ const KEY = 'lc.prefs.v1';
 export const DEFAULTS = {
   bufferMin: 10, pace: 'normal', maxWalkM: 1600, maxChanges: 3, stepFree: false,
   eventMode: false, eventAllowanceMin: 15, includeNightBus: true, theme: 'auto',
-  reminders: [15, 5, 0], notifications: false, pushEnabled: false,
+  reminders: [15, 5, 0], notifications: true, pushEnabled: false,
+  pushAuto: true,   // turn background alerts on at the first Find tap; false once the user turns them off
   favLines: [],     // TfL line ids pinned to the home-screen status section
   saved: [],        // [{ label, station: {id, icsId, name, modes, zone}, bufferMin?, pace?, stepFree? , isDefault }]
   recent: [],       // last 5 stations
 };
 let state = load();
 function load() {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
+  try {
+    const stored = JSON.parse(localStorage.getItem(KEY) || '{}');
+    // v1.4: in-app alerts became the default. Installs from before then saved the old default (off).
+    if (!('pushAuto' in stored)) stored.notifications = true;
+    return { ...DEFAULTS, ...stored };
+  } catch { return { ...DEFAULTS }; }
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage full / private */ } }
 

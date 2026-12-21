@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.4 — 2026-12-21
+
+### Changed
+- **Step-by-step journey** is open by default and stays open when the journey refreshes.
+- **Searching:** while you type a destination, the rest of the home screen hides, so the box and results sit at the top above the keyboard. The "Where are you?" sheet expands to full screen with the search box pinned at the top.
+- Place results show the place name first, with the borough underneath, and plain labels ("Station or stop", "Place") instead of TfL's internal types.
+- **Alerts on by default:** "Alerts while the app is open" starts on, including for existing installs. Background alerts turn on at the first tap on Find, the earliest point at which iOS allows the permission prompt. Turning them off, or declining the prompt, stops LastCall asking again.
+
+### Fixed
+- Tapping the search box in a sheet could close the sheet when the layout changed mid-tap.
+- The × on sheets no longer shows a focus ring when a sheet opens.
+
 ## v1.3 — 2026-12-21
 
 ### Added — leave at a set time

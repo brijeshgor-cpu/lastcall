@@ -83,7 +83,7 @@
       <div class="strip" id="strip"></div>
       <div id="warnings" class="warnings"></div>
       <div class="facts" id="summary"></div>
-      <details class="tl" id="tlBox">
+      <details class="tl" id="tlBox" open>
         <summary><span>Step-by-step journey</span><span class="tl-n" id="tlCount"></span></summary>
         <ol class="timeline" id="timeline"></ol>
       </details>
@@ -129,7 +129,7 @@
   <!-- Sheets -->
   <dialog id="sheet" class="sheet">
     <div class="sheet-inner">
-      <div class="sheet-head"><h2 id="sheetTitle"></h2><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
+      <div class="sheet-head"><h2 id="sheetTitle" tabindex="-1"></h2><button class="icon-btn" type="button" data-close aria-label="Close">✕</button></div>
       <div id="sheetBody"></div>
     </div>
   </dialog>

@@ -306,3 +306,16 @@ details.st > summary::-webkit-details-marker { display: none; }
 details.st .reason { padding: 0 14px 14px 18px; font-size: 14px; line-height: 1.45; }
 .st-empty { padding: 14px; font-size: 14px; color: var(--muted); }
 .status-group { font-size: 13px; color: var(--muted); margin: 20px 0 8px; }
+
+/* Search mode: the card and results take the screen while typing */
+#viewHome.searching .greet, #viewHome.searching .chips, #viewHome.searching #statusSection,
+#viewHome.searching .spacer, #viewHome.searching #homeNote, #viewHome.searching #btnFind, #viewHome.searching #btnWhen { display: none; }
+#viewHome.searching .route { margin-top: 8px; }
+#viewHome.searching #destList { max-height: none; }
+.app:has(#viewHome.searching) .app-version { display: none; }
+.sheet-search { position: sticky; top: 56px; z-index: 2; background: var(--bg); padding: 12px 0 8px; }
+.place-list { margin-top: 0; padding: 0; }
+.place-list:empty { display: none; }
+.place-list li { align-items: flex-start; }
+.sheet.full { margin: 0 auto auto; max-height: 100dvh; height: 100dvh; border-radius: 0; padding-top: env(safe-area-inset-top); }
+#sheetTitle:focus { outline: none; }

@@ -140,11 +140,18 @@ export async function walkRoute(fromLatLon, toId, atEpoch, walkingSpeed) {
 export async function findPlaces(text) {
   const data = await get(`/Journey/JourneyResults/${enc(text)}/to/940GZZLUOXC`, { nationalSearch: false }, 600_000);
   const opts = data.fromLocationDisambiguation?.disambiguationOptions || [];
-  const out = opts.map((o) => ({
-    name: o.place?.commonName || o.parameterValue, lat: o.place?.lat, lon: o.place?.lon,
-    type: o.place?.placeType || '', quality: o.matchQuality,
-  })).filter((p) => Number.isFinite(p.lat));
+  const out = opts.map((o) => {
+    const full = o.place?.commonName || o.parameterValue || '';
+    // TfL prefixes many places with their borough: "Royal Borough of Kensington and Chelsea, Citadines South Kensington".
+    const parts = full.split(', ');
+    const area = parts.length > 1 ? parts[0] : '';
+    return { name: full, title: parts.length > 1 ? parts.slice(1).join(', ') : full, area, lat: o.place?.lat, lon: o.place?.lon, type: placeKind(o.place?.placeType), quality: o.matchQuality };
+  }).filter((p) => Number.isFinite(p.lat));
   return out.slice(0, 8);
+}
+
+function placeKind(t) {
+  return ({ StopPoint: 'Station or stop', PointOfInterest: 'Place', Address: 'Address', Postcode: 'Postcode', Street: 'Street', Locality: 'Area' })[t] || '';
 }
 
 /** Line status for a set of line ids (includes planned closures and suspensions). */

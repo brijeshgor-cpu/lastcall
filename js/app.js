@@ -63,7 +63,7 @@ async function init() {
 function bindHome() {
   $('#btnSettings').onclick = openSettings;
   $('#btnLocation').onclick = openLocationSheet;
-  $('#btnFind').onclick = findLastTrain;
+  $('#btnFind').onclick = () => { autoEnablePush(); findLastTrain(); };
   $('#btnAllLines').onclick = openStatusSheet;
   $('#btnWhen').onclick = openWhenSheet;
   renderWhen();
@@ -72,11 +72,21 @@ function bindHome() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.lineStatus && Date.now() - S.lineStatus.at > 60_000) refreshStatus(); });
   let t = 0;
   $('#destInput').addEventListener('input', (e) => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(() => renderDestList(q), 220); });
-  $('#destInput').addEventListener('focus', () => { const q = $('#destInput').value.trim(); if (S.dest && q === cleanName(S.dest.name)) $('#destInput').select(); else renderDestList(q); });
+  $('#destInput').addEventListener('focus', () => {
+    // Search mode: hide everything but the card and results, and keep the card at the top above the keyboard.
+    $('#viewHome').classList.add('searching'); window.scrollTo(0, 0);
+    const q = $('#destInput').value.trim(); if (S.dest && q === cleanName(S.dest.name)) $('#destInput').select(); else renderDestList(q);
+  });
+  $('#destInput').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#destInput')) endSearch(); }, 250));
   $('#destInput').addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#destList').innerHTML = ''; e.target.blur(); } });
 }
 
 // Saved places first, then recent stations: one tap to set the destination.
+function endSearch() {
+  $('#viewHome').classList.remove('searching'); $('#destList').innerHTML = '';
+  if (S.dest && !$('#destInput').value.trim()) $('#destInput').value = cleanName(S.dest.name);
+}
+
 function renderChips() {
   const pr = P.prefs(); const seen = new Set(); const items = [];
   for (const sv of pr.saved) { if (!seen.has(sv.station.icsId)) { seen.add(sv.station.icsId); items.push({ s: sv.station, label: sv.label, home: sv.label === 'Home' }); } }
@@ -108,7 +118,7 @@ function modeShort(m) { return ({ tube: 'Tube', overground: 'Overground', 'eliza
 
 function setDest(s) {
   S.dest = s; $('#destInput').value = cleanName(s.name); $('#btnFind').disabled = false;
-  $('#homeNote').textContent = ''; $('#destInput').blur(); renderChips();
+  $('#homeNote').textContent = ''; $('#destInput').blur(); endSearch(); renderChips();
 }
 
 function setOrigin(o) {
@@ -383,6 +393,16 @@ function tick(t) {
 const MIN_MS = 60_000;
 
 // ---------- background alerts ----------
+// Background alerts are on by default. Browsers only show the permission prompt from a tap, so the
+// first tap on Find asks; a refusal or turning them off in Reminders stops it asking again.
+function autoEnablePush() {
+  const pr = P.prefs(); const sup = push.pushSupport();
+  if (MOCK || !pr.pushAuto || pr.pushEnabled || !sup.available || sup.needsInstall || sup.permission === 'denied') return;
+  push.enablePush()
+    .then(() => { P.setPref('pushEnabled', true); syncPush(); })
+    .catch(() => { if (push.pushSupport().permission === 'denied') P.setPref('pushAuto', false); });
+}
+
 function syncPush() {
   const j = S.journey; const pr = P.prefs();
   if (!pr.pushEnabled || !j || S.cached || MOCK) return;
@@ -478,29 +498,40 @@ function taxiHtml() {
 
 // ---------- sheets ----------
 const sheet = $('#sheet');
-sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('[data-close]')) sheet.close(); });
-function openSheet(title, html, bind) { delete sheet.dataset.kind; $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; bind?.($('#sheetBody')); if (!sheet.open) sheet.showModal(); }
+// Close on a backdrop tap only if the tap also started there: a layout change mid-tap (e.g. the
+// search sheet expanding on focus) must not turn a tap on the input into a "close".
+let downOnBackdrop = false;
+sheet.addEventListener('pointerdown', (e) => { downOnBackdrop = e.target === sheet; });
+sheet.addEventListener('click', (e) => { if ((e.target === sheet && downOnBackdrop) || e.target.closest('[data-close]')) sheet.close(); });
+function openSheet(title, html, bind) {
+  delete sheet.dataset.kind; $('#sheetTitle').textContent = title; $('#sheetBody').innerHTML = html; bind?.($('#sheetBody'));
+  if (!sheet.open) sheet.showModal();
+  $('#sheetTitle').focus({ preventScroll: true }); // not the close button, which would show a focus ring
+}
 
 function openLocationSheet() {
   openSheet('Where are you?', `
-    <div class="set"><button class="secondary" style="width:100%" id="useGps" type="button">Use my current location</button>
-      <small>LastCall uses your location once, to find nearby stations and walking routes. It is not stored or tracked.</small></div>
-    <div class="set"><span>Venue, address or postcode</span><input class="text-in" id="placeQ" type="search" placeholder="e.g. Wembley Stadium, SE1 9SG" autocomplete="off"><ul class="list" id="placeList"></ul>
-      <small>Use this if GPS is off, inaccurate, or you want to plan from somewhere else.</small></div>`, (b) => {
+    <div class="sheet-search"><input class="text-in" id="placeQ" type="search" enterkeyhint="search" placeholder="Venue, address or postcode" autocomplete="off" aria-label="Venue, address or postcode"></div>
+    <ul class="list place-list" id="placeList"></ul>
+    <div class="set" id="gpsBox"><button class="secondary" style="width:100%" id="useGps" type="button">Use my current location</button>
+      <small>LastCall uses your location once, to find nearby stations and walking routes. It is not stored or tracked.</small></div>`, (b) => {
     b.querySelector('#useGps').onclick = async () => {
       S.origin = null;
       try { sheet.close(); await ensureOrigin(); if (S.dest && !$('#viewHome').hidden) $('#homeNote').textContent = ''; } catch (e) { openLocationSheet(); $('#placeList').innerHTML = `<li class="group">${esc(e.message)}</li>`; }
     };
+    const q = b.querySelector('#placeQ'); const ul = b.querySelector('#placeList');
+    // While typing, the sheet fills the screen with the box pinned at the top, so the keyboard never hides it.
+    q.addEventListener('focus', () => { sheet.classList.add('full'); b.querySelector('#gpsBox').hidden = true; });
     let t = 0;
-    b.querySelector('#placeQ').oninput = (e) => { clearTimeout(t); const q = e.target.value.trim(); if (q.length < 3) return; t = setTimeout(async () => {
-      const ul = b.querySelector('#placeList');
+    q.oninput = (e) => { clearTimeout(t); const v = e.target.value.trim(); if (v.length < 3) { ul.innerHTML = ''; return; } t = setTimeout(async () => {
       try {
-        const res = await api.findPlaces(q);
-        ul.innerHTML = res.length ? res.map((p, i) => `<li data-i="${i}">${esc(p.name)}<span class="chip">${esc(p.type || 'place')}</span></li>`).join('') : '<li class="group">No places found in London</li>';
-        ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { const p = res[+li.dataset.i]; setOrigin({ lat: p.lat, lon: p.lon, label: p.name, source: 'manual', at: now() }); sheet.close(); }; });
+        const res = await api.findPlaces(v);
+        ul.innerHTML = res.length ? res.map((p, i) => `<li data-i="${i}"><span><span>${esc(p.title || p.name)}</span>${p.area ? `<div class="sub">${esc(p.area)}</div>` : ''}</span>${p.type ? `<span class="chip">${esc(p.type)}</span>` : ''}</li>`).join('') : '<li class="group">No places found in London</li>';
+        ul.querySelectorAll('li[data-i]').forEach((li) => { li.onclick = () => { const p = res[+li.dataset.i]; setOrigin({ lat: p.lat, lon: p.lon, label: p.title || p.name, source: 'manual', at: now() }); sheet.close(); }; });
       } catch (err) { ul.innerHTML = `<li class="group">${esc(errorText(err))}</li>`; }
     }, 350); };
   });
+  sheet.addEventListener('close', () => sheet.classList.remove('full'), { once: true });
 }
 
 function openAlternatives() {
@@ -555,7 +586,7 @@ function openReminders() {
       pushOn.disabled = true;
       try {
         if (pushOn.checked) { await push.enablePush(); P.setPref('pushEnabled', true); syncPush(); msg('Background alerts are on for this journey.'); }
-        else { await push.disablePush(); P.setPref('pushEnabled', false); msg('Background alerts are off.'); }
+        else { await push.disablePush(); P.setPref('pushEnabled', false); P.setPref('pushAuto', false); msg('Background alerts are off.'); }
       } catch (e) { pushOn.checked = false; P.setPref('pushEnabled', false); msg(e.message); }
       pushOn.disabled = false;
       b.querySelector('#pushTest').hidden = !P.prefs().pushEnabled;
@@ -617,7 +648,6 @@ function showView(v) {
   $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = v !== 'home'; $('#btnBackTop').hidden = v === 'home';
   $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
   $('#btnRefresh').hidden = v !== 'journey'; $('#btnShare').hidden = v !== 'journey';
-  if (v === 'journey' && from !== 'journey' && from !== 'go') $('#tlBox').open = false;
   if (v === 'home') renderChips();
   if (from === v) return;
   window.scrollTo(0, 0);
