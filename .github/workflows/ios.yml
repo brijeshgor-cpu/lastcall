@@ -25,7 +25,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Intel Macs: the Apple-chip (arm64) runners were not being assigned (capacity limits).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       SIGNED: ${{ github.event_name == 'workflow_dispatch' }}
