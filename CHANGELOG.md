@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.6 — 2026-12-21
+
+### Phone compatibility (iPhone and Android)
+- **Older iPhones:** replaced every `color-mix()` colour (iOS 16.2+ only) with fixed colours, and added `vh` fallbacks where `dvh` is used. Warnings, problem-line outlines and banners now render on iOS 15.4 and later.
+- **Android back button and gesture** step back through LastCall's screens (leaving now → countdown → home) and close an open sheet first, instead of leaving the app. Swipe-back in Safari behaves the same way.
+- **Android keyboard** resizes the page (`interactive-widget=resizes-content`), so it no longer covers the bottom bar or search results.
+- **Touch:** every button is at least 44 px. The grey tap flash on Android and double-tap zoom delay are removed. iOS no longer enlarges text in landscape.
+- **Small screens (320–374 px wide, or large system text):** tighter spacing, smaller line pills and buttons, so the route fits on one line. Station names in the fact tiles wrap to two lines instead of being cut off.
+- **Landscape:** smaller ring, and the action bar no longer covers a third of a short screen. Content stays clear of the notch.
+- Web app manifest: `id`, `lang`, `orientation`, `categories`, and theme and background colours matching the v1.2 design. Updated the light-mode browser bar colour.
+- Tested on 12 device profiles (iPhone SE 1st and 3rd gen, 13 Mini, 15 in landscape, 16 Pro Max; Pixel 7 portrait and landscape, Galaxy S9+, A55, Z Fold 7 cover screen, Moto G4, and about 130% Android text size). No content overflowed and no script errors occurred.
+
 ## v1.5 — 2026-12-21
 
 ### Changed

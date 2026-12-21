@@ -51,3 +51,9 @@ Open `http://localhost:8080/?mock=1&at=23:30` to explore the interface on a clea
 3. **Convenience** — reminders, saved destinations, sharing, accessibility, PWA, offline: done in 0.1 within web limits.
 4. **Next** — live validation against tfl.gov.uk; Darwin live status for National Rail legs inside London;
    Web Push via the Worker for background reminders; native iOS app with Live Activities and Apple Watch.
+
+## Device support
+
+- **iPhone:** iOS 15.4 or later, in Safari or added to the Home Screen. Background alerts need iOS 16.4+ and the Home Screen app.
+- **Android:** current Chrome, Samsung Internet, Edge or Firefox. Install from the browser menu ("Add to Home screen" or "Install app").
+- Layouts are checked from 320 px wide (iPhone SE, small Androids, large system text) up to 480 px, in portrait and landscape.

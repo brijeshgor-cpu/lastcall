@@ -309,10 +309,13 @@ function errorText(e) {
 
 // ---------- journey screen ----------
 function bindJourney() {
-  $('#btnBackTop').onclick = () => {
-    if (S.view === 'go') { endGo(); showView('journey'); return; }
-    endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home');
-  };
+  // The in-app back button and the phone's back button/gesture share one history, so Android's
+  // back button steps back through LastCall's screens instead of closing the app.
+  $('#btnBackTop').onclick = () => { if (history.state?.lc) history.back(); else navBack(); };
+  window.addEventListener('popstate', () => {
+    if (sheet.open) { sheet.close(); history.pushState({ lc: S.view }, ''); return; } // back closes the sheet first
+    if (S.view !== 'home') navBack();
+  });
   $('#btnGo').onclick = startGo;
   $('#goRefresh').onclick = () => { fetchLive(); plan({ reason: null }); };
   $('#btnRefresh').onclick = () => plan({ initial: false, reason: null }).then(() => banner('Journey refreshed.', '', 2500));
@@ -411,6 +414,11 @@ function syncPush() {
     destination: cleanName(S.dest.name), lines: j.lines.filter((id) => !/^N?\d/.test(id)),
   }).then((ok) => { S.pushError = ok ? null : 'Background alerts are off on this device.'; })
     .catch((e) => { S.pushError = e.message; });
+}
+
+function navBack() {
+  if (S.view === 'go') { endGo(); showView('journey'); return; }
+  endGo(); stopActive(); push.clearSchedule().catch(() => {}); S.chosenKey = null; showView('home');
 }
 
 // ---------- on the way ----------
@@ -645,6 +653,9 @@ function prefsChanged() {
 // ---------- chrome ----------
 function showView(v) {
   const from = S.view; S.view = v;
+  const depth = { home: 0, journey: 1, other: 1, go: 2 };
+  if (depth[v] > depth[from]) history.pushState({ lc: v }, '');
+  else if (depth[v] === depth[from] && v !== from && history.state?.lc) history.replaceState({ lc: v }, '');
   $('#viewHome').hidden = v !== 'home'; $('#viewJourney').hidden = v !== 'journey'; $('#viewOther').hidden = v !== 'other'; $('#viewGo').hidden = v !== 'go';
   $('#brand').hidden = v !== 'home'; $('#appVersion').hidden = v !== 'home'; $('#btnBackTop').hidden = v === 'home';
   $('#backText').textContent = v === 'go' ? 'Countdown' : v === 'journey' && S.dest ? cleanName(S.dest.name) : 'Change';
