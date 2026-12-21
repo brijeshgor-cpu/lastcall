@@ -79,8 +79,9 @@ export function altHtml(o, destName) {
   const j = o.j;
   const nets = j.modes.map((m) => MODE_NAMES[m] || m).join(', ');
   const ws = j.warnings.slice(0, 2).map((w) => `<p>⚠ ${esc(w.text)}</p>`).join('');
+  const atMode = j.deadline.latestLeave != null;
   return `<div class="alt"><h3>${esc(o.label)}</h3>
-    <div class="big">Leave ${fmtTime(j.deadline.leave)}</div>
+    <div class="big">${atMode ? `Arrive ${fmtTime(j.arrival)}` : `Leave ${fmtTime(j.deadline.leave)}`}</div>
     <p>${esc(cleanName(j.departureStation.name))} · ${metres(j.accessWalkM)} walk${j.accessWalkApprox ? ' (approx.)' : ''}</p>
     <p>Train ${fmtTime(j.firstDep)} → arrive ${fmtTime(j.arrival)} · ${j.changes === 0 ? 'direct' : `${j.changes} change${j.changes > 1 ? 's' : ''}`} · ${esc(nets)}</p>
     <p>${j.legs.filter((l) => !l.isWalk).map(lineTag).join(' → ')}</p>

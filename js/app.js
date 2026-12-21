@@ -1,8 +1,8 @@
 // LastCall controller: wires services to the interface.
 import * as tfl from './tfl.js';
 import { CONFIG, setApiBase } from './config.js';
-import { fmtTime, fmtLeft, londonParts, londonToEpoch } from './time.js';
-import { planLastJourney, planNightOptions, planFirstTrain, PACE } from './planner.js';
+import { fmtTime, fmtLeft, londonParts, londonToEpoch, nextOccurrence, isoDate } from './time.js';
+import { planLastJourney, planAtTime, planNightOptions, planFirstTrain, atDeadline, PACE } from './planner.js';
 import { goHtml, relevantArrivals } from './go.js';
 import { deadlineFor, statusAt } from './deadline.js';
 import { getPosition, permissionState, inCoverage } from './location.js';
@@ -33,7 +33,7 @@ if (MOCK) {
 const now = () => Date.now() + clockOffset;
 
 // ---------- state ----------
-const S = { view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
+const S = { leaveAt: null, view: 'home', goStart: 0, going: false, goLive: null, stopGo: null, lineStatus: null, origin: null, dest: null, result: null, journey: null, chosenKey: null, stopCountdown: null, stopMonitor: null, lastReplan: 0, cached: false, statusAt: 0 };
 
 // ---------- boot ----------
 $('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`;
@@ -65,6 +65,8 @@ function bindHome() {
   $('#btnLocation').onclick = openLocationSheet;
   $('#btnFind').onclick = findLastTrain;
   $('#btnAllLines').onclick = openStatusSheet;
+  $('#btnWhen').onclick = openWhenSheet;
+  renderWhen();
   refreshStatus();
   setInterval(() => { if (!document.hidden && !$('#viewHome').hidden) refreshStatus(); }, 120_000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.lineStatus && Date.now() - S.lineStatus.at > 60_000) refreshStatus(); });
@@ -127,6 +129,55 @@ async function ensureOrigin() {
     try { const near = await tfl.nearbyStations(p.lat, p.lon, 600); if (near[0]) p.label = `Near ${cleanName(near[0].name)}`; } catch { /* label only */ }
     setOrigin(p); return p;
   } finally { loading(false); }
+}
+
+// ---------- leave time ----------
+function whenLabel(at) {
+  const day = isoDate(at) === isoDate(now()) ? '' : isoDate(at) === isoDate(now() + 24 * 3600_000) ? 'tomorrow ' : `${isoDate(at)} `;
+  return `${day}${fmtTime(at)}`;
+}
+function renderWhen() {
+  const set = !!S.leaveAt;
+  $('#whenText').textContent = set ? `At ${whenLabel(S.leaveAt.at)}` : 'For the last train';
+  $('#btnWhen').classList.toggle('chosen', set);
+  $('#btnFind').textContent = set ? `Plan for ${fmtTime(S.leaveAt.at)}` : 'Find my last train';
+}
+
+function openWhenSheet() {
+  const pad = (n) => String(n).padStart(2, '0');
+  const round5 = (t) => Math.ceil(t / 300_000) * 300_000;
+  const init = S.leaveAt?.at || round5(now() + 30 * 60_000);
+  const ip = londonParts(init);
+  let mode = S.leaveAt ? 'at' : 'last';
+  openSheet('When are you leaving?', `
+    <div role="radiogroup" aria-label="Leave time">
+      <button class="when-opt" type="button" role="radio" data-mode="last"><span class="rad"></span><span><b>For the last train</b><small>Stay out as long as you can. LastCall counts down to the latest time you can leave.</small></span></button>
+      <button class="when-opt" type="button" role="radio" data-mode="at"><span class="rad"></span><span><b>At a set time</b><small>Pick when you'll leave. LastCall finds the train that gets you home first from then.</small></span></button>
+    </div>
+    <div id="atBox">
+      <input class="time-in" id="timeIn" type="time" step="300" value="${pad(ip.h)}:${pad(ip.mi)}" aria-label="Leave time">
+      <div class="seg when-quick">${[[30, 'In 30 min'], [60, 'In 1 h'], [90, 'In 1½ h'], [120, 'In 2 h']].map(([m, l]) => `<button type="button" data-in="${m}">${l}</button>`).join('')}</div>
+      <div class="when-hint" id="whenHint"></div>
+    </div>
+    <button class="primary" id="whenDone" type="button">Done</button>`, (b) => {
+    const timeIn = b.querySelector('#timeIn');
+    const parse = () => { const m = /^(\d{1,2}):(\d{2})/.exec(timeIn.value); return m ? { h: +m[1], mi: +m[2] } : null; };
+    const refresh = () => {
+      b.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.mode === mode)));
+      b.querySelector('#atBox').hidden = mode !== 'at';
+      const t = parse();
+      b.querySelector('#whenHint').textContent = mode === 'at' && t ? `Leaving ${whenLabel(nextOccurrence(t.h, t.mi, now()))}` : '';
+    };
+    b.querySelectorAll('[data-mode]').forEach((x) => { x.onclick = () => { mode = x.dataset.mode; refresh(); if (mode === 'at') timeIn.focus(); }; });
+    b.querySelectorAll('[data-in]').forEach((x) => { x.onclick = () => { const p = londonParts(round5(now() + +x.dataset.in * 60_000)); timeIn.value = `${pad(p.h)}:${pad(p.mi)}`; refresh(); }; });
+    timeIn.oninput = refresh;
+    b.querySelector('#whenDone').onclick = () => {
+      const t = parse();
+      S.leaveAt = mode === 'at' && t ? { ...t, at: nextOccurrence(t.h, t.mi, now()) } : null;
+      renderWhen(); sheet.close();
+    };
+    refresh();
+  });
 }
 
 // ---------- line status ----------
@@ -202,6 +253,7 @@ async function findLastTrain() {
   try { await ensureOrigin(); }
   catch (e) { $('#homeNote').textContent = e.message; openLocationSheet(); return; }
   P.addRecent(S.dest);
+  if (S.leaveAt) { S.leaveAt.at = nextOccurrence(S.leaveAt.h, S.leaveAt.mi, now()); renderWhen(); }
   await plan({ initial: true });
 }
 
@@ -210,16 +262,22 @@ async function plan({ initial = false, reason = null } = {}) {
   S.lastReplan = now();
   if (initial) loading('Checking services');
   try {
-    const result = await planLastJourney({ origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api, onProgress: (t) => initial && loading(t) });
+    const args = { origin: S.origin, dest: S.dest, prefs: P.effectivePrefs(S.dest), now: now(), api, onProgress: (t) => initial && loading(t) };
+    let result; let tooLate = null;
+    if (S.leaveAt) {
+      result = await planAtTime({ ...args, at: Math.max(S.leaveAt.at, now()) });
+      if (result.kind === 'tooLate') { tooLate = result; result = await planLastJourney(args); }
+    } else result = await planLastJourney(args);
     S.result = result; S.cached = false; S.statusAt = Date.now();
-    if (result.kind === 'last') {
+    if (result.kind === 'last' || result.kind === 'at') {
       const j = pickPrimary();
       P.cacheResult({ dest: S.dest, result: { ...result, candidates: result.candidates.slice(0, 6) } });
-      const msg = !initial && prev ? explainChange(prev, j, reason, result.candidates) : null;
+      let msg = !initial && prev ? explainChange(prev, j, reason, result.candidates) : null;
+      if (tooLate) msg = `No train gets you home if you leave at ${fmtTime(tooLate.at)}${tooLate.blocked ? ' (lines on the route are closed or suspended)' : ''}. Here's your last train instead: leave by ${fmtTime(j.deadline.leave)}.`;
       showJourney(j, msg);
       if (msg) notify.show(msg);
     } else if (result.kind === 'overnight') showOvernight(result);
-    else showMissed(result, prev);
+    else showMissed(result, prev, tooLate);
   } catch (e) {
     if (initial) { showView('home'); $('#homeNote').textContent = errorText(e); }
     else banner(`Could not refresh: ${errorText(e)} Showing the last verified journey.`);
@@ -257,7 +315,9 @@ function bindJourney() {
 }
 
 function showJourney(j, changeMsg) {
-  S.journey = { ...j, deadline: deadlineFor(j, P.effectivePrefs(S.dest)) };
+  const d = deadlineFor(j, P.effectivePrefs(S.dest));
+  // Chosen-time plans count down to the chosen time; buffer changes still move the latest safe leave.
+  S.journey = { ...j, deadline: j.deadline?.latestLeave != null ? atDeadline(d, j.deadline.leave) : d };
   showView(S.going ? 'go' : 'journey');
   syncPush();
   if (S.going) { $('#goChange').hidden = !changeMsg; $('#goChange').textContent = changeMsg || ''; S.goLive = null; fetchLive(); }
@@ -287,6 +347,7 @@ function tick(t) {
   const j = S.journey; if (!j) return;
   const st = statusAt(now(), j.deadline);
   const hero = $('#hero'); hero.dataset.tone = st.tone;
+  const atMode = j.deadline.latestLeave != null;
   const big = (ms) => { const f = fmtLeft(ms); return `${esc(f.num)}${f.unit ? `<small>${f.unit}</small>` : ''}`; };
   let frac;
   if (st.id === 'atRisk') {
@@ -303,12 +364,16 @@ function tick(t) {
   } else {
     $('#heroLabel').textContent = st.left > 0 ? 'Leave in' : 'Leave';
     if (st.left > 0) $('#count').innerHTML = big(st.left); else $('#count').textContent = 'Now';
-    $('#leaveBy').textContent = `by ${fmtTime(j.deadline.leave)}`;
+    $('#leaveBy').textContent = `${atMode ? 'at' : 'by'} ${fmtTime(j.deadline.leave)}`;
     frac = st.left / (60 * MIN_MS); // the ring starts emptying in the final hour
   }
   $('#ringFg').style.strokeDashoffset = String(100 - Math.round(Math.min(1, Math.max(0, frac)) * 100));
   const p = j.deadline.parts; const extra = p.buffer + p.event;
-  $('#statusMsg').innerHTML = `<b>${esc(st.msg)}</b>${extra && st.id !== 'gone' ? `<br>Includes ${p.buffer} min safety buffer${p.event ? ` and ${p.event} min event allowance` : ''}.` : ''}`;
+  const slackMin = atMode ? Math.floor((j.deadline.latestLeave - j.deadline.leave) / MIN_MS) : 0;
+  const sub = st.id === 'gone' ? ''
+    : slackMin >= 2 ? `To keep your ${p.buffer} min buffer for this train, leave by ${fmtTime(j.deadline.latestLeave)} at the latest.`
+      : extra ? `Includes ${p.buffer} min safety buffer${p.event ? ` and ${p.event} min event allowance` : ''}.` : '';
+  $('#statusMsg').innerHTML = `<b>${esc(st.msg)}</b>${sub ? `<br>${esc(sub)}` : ''}`;
   const pr = P.prefs();
   const fired = notify.checkReminders(now(), j.deadline.leave, pr.reminders, j.key, pr.notifications || pr.pushEnabled, !pr.pushEnabled);
   if (fired) banner(fired, '', 6000);
@@ -375,9 +440,10 @@ function showOvernight(r) {
   $('#otherExtra').innerHTML = `<p class="meta">Checked ${fmtTime(r.searchedAt)} using the TfL Journey Planner.</p>`;
 }
 
-async function showMissed(r, prev) {
+async function showMissed(r, prev, tooLate = null) {
   stopActive(); push.clearSchedule().catch(() => {}); S.journey = null; showView('other');
   $('#otherTitle').textContent = prev ? 'This journey is no longer available' : 'No more trains tonight';
+  if (tooLate) banner(`No train gets you home if you leave at ${fmtTime(tooLate.at)}, and the last train has already gone.`);
   const xmas = r.serviceNight.serviceDate.endsWith('-12-25');
   $('#otherSub').textContent = xmas
     ? 'TfL does not run Underground, Overground, Elizabeth line, DLR, tram or most rail services on Christmas Day. Check for limited bus services below.'

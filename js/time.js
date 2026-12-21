@@ -73,6 +73,14 @@ export function fmtLeft(ms) {
   return { num: v, unit: 'min', text: `${Math.floor(m / 60)} h ${m % 60} min` };
 }
 
+/** Next time the London clock reads hh:mm, from `now` (a minute's grace, so "now" counts as today). */
+export function nextOccurrence(h, mi, now = Date.now()) {
+  const p = londonParts(now);
+  let t = londonToEpoch(p.y, p.m, p.d, h, mi);
+  if (t < now - 60_000) { const q = londonParts(now + 24 * 3600_000); t = londonToEpoch(q.y, q.m, q.d, h, mi); }
+  return t;
+}
+
 export function fmtDuration(min) {
   min = Math.round(min);
   if (min < 60) return `${min} min`;

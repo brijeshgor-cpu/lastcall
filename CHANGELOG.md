@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.3 — 2026-12-21
+
+### Added — leave at a set time
+- New **Leave** row on the home card. Choose "For the last train" (the default, as before) or "At a set time", using a time picker or the quick buttons (in 30 min, 1 h, 1½ h, 2 h).
+- With a set time, LastCall finds the rail journeys you can catch leaving at that time with your safety buffer intact, and recommends the one that **arrives first**. Fewer changes and less walking break near-ties. The countdown runs to your chosen time and also says the latest you could leave for that train.
+- Alternatives for a set time: Fewer changes, Less walking and Later train, each showing its arrival time.
+- If no train gets you home from your chosen time, LastCall says so and shows your last train instead. If that has gone too, it shows night buses and the first train.
+- Times are London time. A time that has already passed today means tomorrow, and the label says so.
+- Uses 1–2 TfL requests, against about 20 for a last-train search.
+
 ## v1.2 — 2026-12-21
 
 ### Changed — redesigned interface

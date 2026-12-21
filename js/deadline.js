@@ -34,6 +34,8 @@ export function statusAt(now, d) {
   if (left > 5 * MIN) return { ...STATUS.prepare, left };
   if (left > 0) return { ...STATUS.soon, left };
   if (left > -MIN) return { ...STATUS.now, left };
+  // Chosen-time plans: past your chosen time, the train still works with the buffer intact until latestLeave.
+  if (d.latestLeave && now < d.latestLeave) return { ...STATUS.now, left };
   const physical = d.latestPhysical - now;
   if (physical > 0) return { ...STATUS.atRisk, left, physicalMarginMs: physical };
   return { ...STATUS.gone, left };

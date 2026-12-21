@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { londonToEpoch, parseTfl, serviceNight, fmtTime, londonOffset, toTflLocal, fmtCountdown, fmtLeft } from '../js/time.js';
 import { normaliseJourney } from '../js/journey-model.js';
 import { deadlineFor, statusAt } from '../js/deadline.js';
-import { planLastJourney, planNightOptions, compareJourneys, pickAlternatives } from '../js/planner.js';
+import { planLastJourney, planAtTime, planNightOptions, compareJourneys, pickAlternatives } from '../js/planner.js';
 import { mockApi, makeMockNetwork } from '../js/mock.js';
 import { explainChange } from '../js/monitor.js';
 
@@ -100,6 +100,26 @@ test('status thresholds and passed-deadline handling', () => {
   assert.equal(statusAt(100 * MIN + 10_000, d).id, 'now');
   const r = statusAt(104 * MIN, d); assert.equal(r.id, 'atRisk'); assert.equal(r.physicalMarginMs, 6 * MIN);
   assert.equal(statusAt(111 * MIN, d).id, 'gone');
+});
+
+// ---------- chosen leave time (MOCK network) ----------
+test('leave at a set time: countdown to that time, buffer-safe train that arrives first', async () => {
+  const api = mockApi(makeMockNetwork());
+  const leaveAt = at(2026, 12, 21, 22, 30);
+  const r = await planAtTime({ origin, dest, prefs, at: leaveAt, now: at(2026, 12, 21, 21, 0), api });
+  assert.equal(r.kind, 'at');
+  assert.equal(r.primary.deadline.leave, leaveAt);
+  assert.ok(r.primary.deadline.latestLeave >= leaveAt, 'train must be catchable when leaving at the chosen time');
+  for (const j of r.candidates) assert.ok(j.firstDep - (j.accessWalkMin + prefs.bufferMin) * MIN >= leaveAt - MIN, 'buffer kept for every option');
+  for (let i = 1; i < r.candidates.length; i++) assert.ok(r.candidates[i].arrival >= r.candidates[0].arrival - 3 * MIN);
+  // Past the chosen time but before the buffer-safe latest leave: "Leave now", not "at risk".
+  const d = r.primary.deadline;
+  if (d.latestLeave - d.leave > 2 * MIN) assert.equal(statusAt(d.leave + 90_000, d).id, 'now');
+});
+test('leave at a set time after the last train: tooLate', async () => {
+  const api = mockApi(makeMockNetwork());
+  const r = await planAtTime({ origin, dest, prefs, at: at(2026, 12, 22, 1, 30), now: at(2026, 12, 21, 21, 0), api });
+  assert.equal(r.kind, 'tooLate');
 });
 
 // ---------- planner (MOCK network) ----------

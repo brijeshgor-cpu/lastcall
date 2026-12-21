@@ -116,6 +116,23 @@ h1, h2, h3, p { margin: 0; }
 .tile-empty.ok::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
 .status-meta { font-size: 12.5px; color: var(--muted); margin: 8px 4px 0; line-height: 1.4; }
 
+/* Leave-time row and sheet */
+.route-row.when .when-ico { position: absolute; left: -36px; color: var(--muted); display: grid; }
+.route-row.when .when-ico .i { width: 18px; height: 18px; }
+.route-row.when { min-height: 62px; }
+.route-row.when.chosen .v { color: var(--accent-text); }
+.chev { color: var(--muted); font-size: 18px; padding-right: 2px; }
+.when-opt { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; width: 100%; text-align: left; padding: 16px; border: 0; border-radius: 18px; background: var(--surface); cursor: pointer; margin-top: 10px; }
+.when-opt .rad { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--faint); margin-top: 1px; }
+.when-opt[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.when-opt[aria-checked="true"] .rad { border: 7px solid var(--accent); }
+.when-opt b { display: block; font-size: 16px; font-weight: 600; }
+.when-opt small { display: block; color: var(--muted); font-size: 13.5px; margin-top: 3px; line-height: 1.4; }
+.time-in { font: 600 34px var(--disp); font-variant-numeric: tabular-nums; width: 100%; text-align: center; border: 0; border-radius: 16px; background: var(--surface); color: var(--text); padding: 12px; margin-top: 14px; min-height: 64px; }
+.when-quick { margin-top: 10px; justify-content: center; }
+.when-hint { text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 10px; min-height: 18px; }
+.sheet .primary { margin-top: 18px; }
+
 /* Journey: countdown ring */
 .hero { display: flex; flex-direction: column; align-items: center; margin-top: 4px; --tone: var(--accent); }
 .hero[data-tone="warn"] { --tone: var(--warn); }
