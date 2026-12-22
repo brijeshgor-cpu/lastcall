@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.15.3 — iOS app: LastCall Plus (website features unchanged)
+- In the iOS app, **LastCall Plus** costs £1.99 once, with a free 7-day trial (a free in-app purchase, so the trial follows the Apple Account). Purchases are checked on the phone with StoreKit 2 (`@capgo/native-purchases`).
+  - **Plus:** Remind me, up to 3 home stations, quicker-route warnings.
+  - **Free forever:** last-train time, journey, line status, I'm leaving now.
+- The Plus screen opens from Remind me, from "Add another home station", from the quicker-route teaser, and from Settings → LastCall Plus. It has Restore purchases, Privacy and Terms of Use links.
+- Without Plus, only the main home station is planned; the others are kept for when Plus is on.
+- The website keeps every feature.
 ## v1.15.2
 - Offline: LastCall now clears only its own older caches (`lastcall-…`) when it updates. It no longer deletes the offline copies of other BG Studios apps on the same site. Journeys, reminders and settings are untouched.
 

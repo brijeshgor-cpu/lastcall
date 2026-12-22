@@ -18,6 +18,7 @@ import { lineColour } from './lines.js';
 import { runSetup } from './setup.js';
 import { $, esc, cleanName, lpill, factsHtml, stripHtml, timelineHtml, warningsHtml, altHtml, nightOptionHtml, seg, metres } from './ui.js';
 import * as native from './native.js';
+import * as plus from './plus.js';
 const NATIVE = native.isNative();
 
 // ---------- mock mode (development only, always bannered) ----------
@@ -55,6 +56,7 @@ $('#appVersion').textContent = `v${APP_VERSION} · Powered by TfL Open Data`; $(
 applyTheme();
 if (MOCK) banner('MOCK DATA — synthetic services for development. Not real TfL information.', 'mock');
 registerSW();
+plus.init(); plus.onChange(() => { renderChips(); if (S.journey) renderRemind(); });
 bindHome();
 bindJourney();
 window.addEventListener('online', updateDataStatus); window.addEventListener('offline', updateDataStatus);
@@ -147,6 +149,7 @@ function offerHome() {
 // Your places: change Home, remove recents (swipe or the remove button), make a recent Home.
 function openPlacesSheet(searchHome = false) {
   const hs = P.homes(); const full = hs.length >= P.MAX_HOMES;
+  const locked = hs.length >= 1 && !plus.hasPlus(); // a second home needs Plus in the app
   const recents = P.prefs().recent.filter((r) => !P.isHome(r.icsId));
   const mode = (s) => [...new Set((s.modes || []).filter((m) => m !== 'bus').map(modeShort))].join(', ');
   const placeRow = (s, i) => `<div class="swipe" data-r="${i}"><div class="place" data-row><span class="ic" aria-hidden="true">${PIN_ICO}</span><span class="tx"><b>${esc(cleanName(s.name))}</b><small>${esc(['Station', mode(s)].filter(Boolean).join(' · '))}</small></span>
@@ -155,8 +158,9 @@ function openPlacesSheet(searchHome = false) {
     <div class="sh-l">Home</div>
     ${hs.map((h, i) => `<div class="home-card"><div class="place homep"><span class="ic" aria-hidden="true">${HOME_ICO}</span><span class="tx"><b>${esc(cleanName(h.station.name))}</b><small>${esc(['Station', mode(h.station)].filter(Boolean).join(' · '))}</small></span><button class="link" type="button" data-rmhome="${i}" aria-label="Remove ${esc(cleanName(h.station.name))} from home">Remove</button></div>
 </div>`).join('')}
-    ${full ? '' : `<button class="secondary" type="button" id="chHome" style="width:100%">${hs.length ? '+ Add another home station' : 'Set your home station'}</button>`}
-    ${hs.length > 1 ? '<p class="hint" style="text-align:left">LastCall checks all your home stations and picks the best each night.</p>' : ''}
+    ${full ? '' : `<button class="secondary" type="button" id="chHome" style="width:100%">${hs.length ? '+ Add another home station' : 'Set your home station'}${locked ? ' <span class="plus-tag">Plus</span>' : ''}</button>`}
+    ${locked && hs.length > 1 ? `<p class="hint" style="text-align:left">Only ${esc(cleanName(hs[0].station.name))} is used without LastCall Plus.</p>` : ''}
+    ${hs.length > 1 && !locked ? '<p class="hint" style="text-align:left">LastCall checks all your home stations and picks the best each night.</p>' : ''}
     <div id="homeSearch" hidden><input class="text-in" id="hq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Home station" aria-label="Home station"><ul class="list" id="hl"></ul></div>
     <div class="sh-l">Recent</div>
     <div class="stack" id="recList">${recents.map(placeRow).join('') || '<p class="meta">No recent places.</p>'}</div>
@@ -164,7 +168,7 @@ function openPlacesSheet(searchHome = false) {
     const refresh = () => { renderChips(); openPlacesSheet(); };
     const hs = b.querySelector('#homeSearch'); const hq = b.querySelector('#hq'); const hl = b.querySelector('#hl');
     const showSearch = () => { hs.hidden = false; sheet.classList.add('full'); hq.focus(); };
-    const ch = b.querySelector('#chHome'); if (ch) ch.onclick = showSearch;
+    const ch = b.querySelector('#chHome'); if (ch) ch.onclick = () => (locked ? openPlusSheet('homes', () => openPlacesSheet(true)) : showSearch());
     b.querySelectorAll('[data-rmhome]').forEach((x) => { x.onclick = () => { P.setHomes(hs.filter((_, i) => i !== +x.dataset.rmhome)); refresh(); }; });
     let t = 0;
     hq.oninput = () => { clearTimeout(t); const v = hq.value.trim(); if (v.length < 2) { hl.innerHTML = ''; return; } t = setTimeout(async () => {
@@ -172,7 +176,10 @@ function openPlacesSheet(searchHome = false) {
         hl.querySelectorAll('li[data-id]').forEach((li) => { li.onclick = () => { const x = res.find((y) => y.icsId === li.dataset.id); if (x) { P.addHome(x); P.setPref('homeOffered', true); sheet.classList.remove('full'); refresh(); } }; });
       } catch (e) { hl.innerHTML = `<li class="group">${esc(errorText(e))}</li>`; }
     }, 250); };
-    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => { P.addHome(recents[+x.dataset.home]); P.setPref('homeOffered', true); refresh(); }; });
+    b.querySelectorAll('[data-home]').forEach((x) => { x.onclick = () => {
+      const add = () => { P.addHome(recents[+x.dataset.home]); P.setPref('homeOffered', true); refresh(); };
+      if (locked) openPlusSheet('homes', add); else add();
+    }; });
     b.querySelectorAll('[data-del]').forEach((x) => { x.onclick = () => { P.removeRecent(recents[+x.dataset.del].icsId); refresh(); }; });
     const clr = b.querySelector('#clrRec'); if (clr) clr.onclick = () => { P.clearRecents(); refresh(); };
     b.querySelectorAll('.swipe').forEach(swipeRow);
@@ -535,7 +542,7 @@ async function plan({ initial = false, reason = null } = {}) {
 
 // The stations to plan to: all your home stations when the destination is one of them.
 function homeTargets(dest) {
-  const hs = P.homes();
+  const hs = plus.hasPlus() ? P.homes() : P.homes().slice(0, 1); // more than one home is a Plus feature in the app
   if (hs.length > 1 && hs.some((h) => h.station.icsId === dest.icsId)) return hs;
   return [{ station: dest, doorMin: hs.find((h) => h.station.icsId === dest.icsId)?.doorMin || 0 }];
 }
@@ -756,6 +763,7 @@ function renderRemind(st) {
 }
 async function remindMe() {
   const j = S.journey; if (!j) return;
+  if (!plus.hasPlus()) { openPlusSheet('reminders', () => remindMe()); return; }
   let pr = P.prefs();
   if (!pr.reminders.length) P.setPref('reminders', [15, 5, 0]);
   rememberReminder(j); renderRemind();
@@ -893,7 +901,10 @@ function showOvernight(r) {
     ? 'Trains run through the night on your route, so you won’t be stranded. But your quicker route stops soon, and the all-night route takes longer.'
     : 'Trains continue through the night on your route, so there is no last-train deadline right now. These are the next suitable journeys. Night services usually run less often.';
   const list = r.next.map((j) => nightOptionHtml(j, now())).join('') || '<p class="hero-sub">No journeys found in the next two hours.</p>';
-  $('#otherList').innerHTML = (r.fast ? fastRouteHtml(r.fast) + '<div class="label">All-night journeys</div>' : '') + list;
+  const fastOk = r.fast && plus.hasPlus();
+  const teaser = r.fast && !fastOk ? `<div class="alt plus-teaser"><h3>A quicker route ends soon</h3><p>LastCall found a faster way home that stops for the night. LastCall Plus shows when to leave to catch it.</p><button class="secondary" type="button" id="fastPlus">See it with Plus · 7 days free</button></div>` : '';
+  $('#otherList').innerHTML = (fastOk ? fastRouteHtml(r.fast) + '<div class="label">All-night journeys</div>' : teaser) + list;
+  const fp = $('#fastPlus'); if (fp) fp.onclick = () => openPlusSheet('fast', () => showOvernight(r));
   const btn = $('#fastGo');
   if (btn) btn.onclick = () => {
     // Count down to the quicker route, like a last train, and say what's left if it's missed.
@@ -1060,10 +1071,65 @@ function openReminders() {
   });
 }
 
+// ---------- LastCall Plus (iOS app only) ----------
+function plusStatus() {
+  if (plus.owned()) return 'Unlocked. Thank you!';
+  if (plus.inTrial()) { const d = plus.trialDaysLeft(); return `Free trial: ${d} day${d === 1 ? '' : 's'} left`; }
+  return plus.trialUsed() ? 'Free trial ended' : 'Try it free for 7 days';
+}
+const PLUS_WHY = {
+  reminders: 'Reminders are part of LastCall Plus.',
+  homes: 'More than one home station is part of LastCall Plus.',
+  fast: 'Quicker-route warnings are part of LastCall Plus.',
+};
+/** The upgrade sheet. `then` runs once Plus is active (after a purchase or starting the trial). */
+function openPlusSheet(reason = 'settings', then = null) {
+  const done = () => { sheet.close(); banner(plus.owned() ? 'LastCall Plus is unlocked. Thank you!' : `Your free trial has started. It ends ${new Date(plus.trialEnds()).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}.`, '', 4000); then?.(); };
+  const state = plus.owned() ? 'owned' : plus.inTrial() ? 'trial' : plus.trialUsed() ? 'ended' : 'new';
+  const days = plus.trialDaysLeft();
+  openSheet('LastCall Plus', `
+    ${PLUS_WHY[reason] && state !== 'owned' ? `<p class="plus-why">${esc(PLUS_WHY[reason])}</p>` : ''}
+    <ul class="plus-list">
+      <li><b>Remind me</b><span>Alerts 15 and 5 minutes before your leave-by time, and when it's time to go, even with LastCall closed.</span></li>
+      <li><b>Up to 3 home stations</b><span>LastCall checks them all and picks the best way home each night.</span></li>
+      <li><b>Quicker-route warnings</b><span>Know when a faster route stops for the night, before you're left with the slow one.</span></li>
+    </ul>
+    <p class="plus-free">Always free: your last-train time, the journey, line status and I'm leaving now.</p>
+    ${state === 'owned' ? '<p class="plus-state">You have LastCall Plus. Thank you for supporting it!</p>'
+      : `${state === 'trial' ? `<p class="plus-state">Free trial: ${days} day${days === 1 ? '' : 's'} left.</p>` : state === 'ended' ? '<p class="plus-state">Your free trial has ended.</p>' : ''}
+    ${state === 'new' ? '<button class="primary plus-cta" type="button" id="plusTrial">Try it free for 7 days</button><small class="plus-fine">Free. Nothing to pay and nothing renews.</small>' : ''}
+    <button class="${state === 'new' ? 'secondary' : 'primary'} plus-cta" type="button" id="plusBuy" disabled>Unlock for good · <span id="plusPrice">…</span></button>
+    <small class="plus-fine">One-time purchase. No subscription.</small>`}
+    <p class="plus-msg" id="plusMsg" role="status"></p>
+    <p class="plus-links"><button class="link" type="button" id="plusRestore">Restore purchases</button> · <a href="https://brijeshgor-cpu.github.io/lastcall/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" target="_blank" rel="noopener">Terms of Use</a></p>`, (b) => {
+    const msg = (t) => { b.querySelector('#plusMsg').textContent = t; };
+    const buyBtn = b.querySelector('#plusBuy'); const trialBtn = b.querySelector('#plusTrial');
+    if (buyBtn) plus.products().then((p) => {
+      const pr = p[plus.PLUS_ID];
+      if (pr) { b.querySelector('#plusPrice').textContent = pr.priceString; buyBtn.disabled = false; }
+      else { b.querySelector('#plusPrice').textContent = '£1.99'; msg('The App Store can’t be reached right now. Try again in a moment.'); }
+      if (trialBtn && !p[plus.TRIAL_ID]) trialBtn.disabled = true;
+    }).catch(() => { b.querySelector('#plusPrice').textContent = '£1.99'; msg('The App Store can’t be reached right now. Try again in a moment.'); if (trialBtn) trialBtn.disabled = true; });
+    const run = (btn, id) => async () => {
+      btn.disabled = true; msg('');
+      try { await plus.buy(id); done(); }
+      catch (e) { btn.disabled = false; if (!/cancel/i.test(e?.message || '')) msg(e?.message ? `Couldn't complete that: ${e.message}` : 'Couldn’t complete that. Please try again.'); }
+    };
+    if (buyBtn) buyBtn.onclick = run(buyBtn, plus.PLUS_ID);
+    if (trialBtn) trialBtn.onclick = run(trialBtn, plus.TRIAL_ID);
+    b.querySelector('#plusRestore').onclick = async () => {
+      msg('Checking your purchases…');
+      try { await plus.restore(); if (plus.hasPlus()) done(); else msg(plus.trialUsed() ? 'Your free trial has ended and no purchase was found for this Apple Account.' : 'No purchases found for this Apple Account.'); }
+      catch { msg('Couldn’t reach the App Store. Please try again.'); }
+    };
+  });
+}
+
 function openSettings() {
   const pr = P.prefs();
   const customBuf = ![5, 10, 15, 20].includes(pr.bufferMin);
   openSheet('Settings', `
+    ${plus.gated() ? `<div class="set"><button class="plus-row" type="button" id="plusRow"><span><b>LastCall Plus</b><small>${esc(plusStatus())}</small></span><span aria-hidden="true">›</span></button></div>` : ''}
     <div class="set"><span>Safety buffer</span>${seg('bufferMin', [[5, '5'], [10, '10'], [15, '15'], [20, '20']], pr.bufferMin)}
       <input class="text-in" style="margin-top:8px" id="bufCustom" type="number" min="0" max="90" inputmode="numeric" placeholder="Custom (minutes)" value="${customBuf ? pr.bufferMin : ''}">
       <small>Time to spare at the station. LastCall never shrinks it to make a later train look possible.</small></div>
@@ -1079,6 +1145,7 @@ function openSettings() {
     <div class="set"><span>Appearance</span>${seg('theme', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], pr.theme)}</div>
     <div class="set"><span>Coverage</span><small>London only: Underground, Overground, Elizabeth line, DLR, Trams and National Rail within the TfL network (zones 1–9). Powered by TfL Open Data. Buses are offered as alternatives. Times are timetable data unless marked Live. Connections are not guaranteed.</small></div>
     <div class="set"><small>LastCall v${APP_VERSION} · Powered by TfL Open Data</small></div>`, (b) => {
+    const pr0 = b.querySelector('#plusRow'); if (pr0) pr0.onclick = () => openPlusSheet('settings');
     b.querySelectorAll('[data-seg] button').forEach((btn) => { btn.onclick = () => {
       const key = btn.closest('[data-seg]').dataset.seg; const raw = btn.dataset.v; const v = isNaN(+raw) ? raw : +raw;
       P.setPref(key, v); btn.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === btn)));

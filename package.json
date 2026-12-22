@@ -1,6 +1,6 @@
 {
   "name": "lastcall",
-  "version": "1.15.2",
+  "version": "1.15.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
   "dependencies": {
     "@capacitor/core": "^9.2.0",
     "@capacitor/ios": "^9.2.0",
-    "@capacitor/local-notifications": "^9.0.1"
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capgo/native-purchases": "^9.0.1"
   }
 }

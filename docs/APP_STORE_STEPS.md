@@ -154,6 +154,42 @@ Do Phase 4 step 4 (the App Store Connect API key) first, then:
 - GitHub's macOS build minutes are free for public repositories, and this repo is public.
 - Swift Playgrounds on iPad can publish apps, but it can't build widgets or Live Activities, so it isn't used here.
 
+## Phase 7b: LastCall Plus in-app purchases (You, about 30 min)
+
+The model: a **free** app with a **7-day free trial**, then **LastCall Plus for £1.99, paid once**.
+- **Plus unlocks:** Remind me, up to 3 home stations, and quicker-route warnings.
+- **Always free:** the last-train time, the journey, line status and "I'm leaving now".
+- The website stays fully free for now.
+
+1. [ ] **Paid Apps Agreement.** Go to https://appstoreconnect.apple.com → your name → **Business** → **Paid Apps** → Set up.
+   - **Tax:** add the **U.S. Form W-8BEN** (UK individual: no US tax ID needed; claim the UK–US treaty, article 12, 0%).
+   - **Bank account:** add your UK bank details.
+   - **Status:** wait until it shows **Active**. This can take a day. In-app purchases can't be tested until then.
+2. [ ] **Small Business Program** (Apple's commission drops from 30% to 15%): https://developer.apple.com/app-store/small-business-program/ → Enroll.
+3. [ ] **Trader status:** if you'll sell in the EU, choose **Trader**; your contact details then show on EU store pages. Otherwise release in the UK only (Phase 9 → Availability).
+4. [ ] **Create the free trial purchase:** App Store Connect → your app → **Monetization → In-App Purchases** → **+**
+   - **Type:** **Non-Consumable**
+   - **Reference Name:** `Free 7-day trial`
+   - **Product ID:** `io.github.brijeshgorcpu.lastcall.trial7` (exactly this)
+   - **Price:** **Free** (the £0.00 / Free price point)
+   - **Localization (English U.K.):**
+     - **Display Name:** `7-Day Free Trial`
+     - **Description:** `Try LastCall Plus free for 7 days. Nothing to pay.`
+   - **Review screenshot:** use `docs/mockups/plus-sheet.png` (a screenshot of the Plus screen).
+   - **Review notes:** `Starts a 7-day free trial of LastCall Plus (App Review Guideline 3.1.1, free non-consumable trial). After 7 days the user can buy LastCall Plus once.`
+5. [ ] **Create LastCall Plus:** **+** again
+   - **Type:** **Non-Consumable**
+   - **Reference Name:** `LastCall Plus`
+   - **Product ID:** `io.github.brijeshgorcpu.lastcall.plus` (exactly this)
+   - **Price:** **£1.99** (choose United Kingdom as the base country; Apple sets other countries' prices)
+   - **Family Sharing:** On (optional, and people like it)
+   - **Display Name:** `LastCall Plus`
+   - **Description:** `Reminders, up to 3 home stations and quicker-route warnings. Pay once.`
+   - **Review screenshot:** the same `docs/mockups/plus-sheet.png`.
+6. [ ] Both purchases show **Ready to Submit**. They're submitted together with the first app version (Phase 10: tick them on the version page under **In-App Purchases and Subscriptions**).
+7. [ ] **Sandbox tester, to try purchases on TestFlight without paying:** Users and Access → **Sandbox** → **Test Accounts** → **+**. Use an email you don't use for an Apple Account; a +tag address such as `you+sandbox@...` works.
+   - Note: in TestFlight builds, purchases are always free test purchases anyway.
+
 ## Phase 8: TestFlight (You, a few days)
 
 1. [ ] Install **TestFlight** on your iPhone: https://apps.apple.com/app/testflight/id899247664

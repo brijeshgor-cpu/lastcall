@@ -3,6 +3,7 @@ import * as P from './prefs.js';
 import { STATUS_LINES } from './status.js';
 import { lineColour } from './lines.js';
 import { $, esc, cleanName } from './ui.js';
+import * as plus from './plus.js';
 
 const COMMON = ['jubilee', 'metropolitan', 'central', 'northern', 'piccadilly', 'victoria', 'elizabeth', 'district'];
 const NAMES = Object.fromEntries(STATUS_LINES);
@@ -36,14 +37,17 @@ export function runSetup({ api, tfl, push, notify, mock, onDone }) {
 
   function stepHome(next) {
     $('#setupH').textContent = "Where's home?";
-    $('#setupP').textContent = 'Add the station you go home to. If you can get home from more than one, add up to 3: LastCall checks them all and picks the best each night.';
+    const many = plus.hasPlus(); // the iOS app needs Plus (or the free trial) for more than one
+    $('#setupP').textContent = many ? 'Add the station you go home to. If you can get home from more than one, add up to 3: LastCall checks them all and picks the best each night.'
+      : 'Add the station you go home to.';
     next.textContent = 'Next'; next.disabled = false;
-    const full = st.homes.length >= P.MAX_HOMES;
+    const full = st.homes.length >= (many ? P.MAX_HOMES : 1);
     body.innerHTML = `<div class="ob-homes">${st.homes.map((h, i) => `<div class="ob-home">
         <div class="ob-home-top"><span><b>${esc(cleanName(h.station.name))}</b><small>${i === 0 ? 'Main home station' : 'Also home'}</small></span><button class="link" type="button" data-rm="${i}" aria-label="Remove ${esc(cleanName(h.station.name))}">Remove</button></div>
 </div>`).join('')}</div>
       ${full ? '' : `<input class="text-in ob-in" id="obQ" type="search" enterkeyhint="search" autocomplete="off" placeholder="${st.homes.length ? 'Add another station (optional)' : 'Your home station'}" aria-label="${st.homes.length ? 'Add another home station' : 'Your home station'}">
       <ul class="list ob-res" id="obRes" role="listbox" aria-label="Stations"></ul>`}
+      ${!many && st.homes.length ? '<p class="ob-note">Get home from more than one station? LastCall Plus checks up to 3 and picks the best each night (7 days free from Places).</p>' : ''}
       <p class="ob-note">${st.homes.length ? 'You can change these later from Places on the home screen.' : 'Not sure yet? You can set it later from Places on the home screen.'}</p>`;
     body.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => { st.homes.splice(+b.dataset.rm, 1); st.homeLines = []; stepHome(next); }; });
     const q = body.querySelector('#obQ'); const ul = body.querySelector('#obRes'); if (!q) return;
