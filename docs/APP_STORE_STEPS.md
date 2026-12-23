@@ -1,5 +1,7 @@
 # LastCall on the iOS App Store: step-by-step checklist
 
+> Before submitting, also read [`NEW_APP_CHECKLIST.md`](NEW_APP_CHECKLIST.md): the review video, Apple's seven questions and what to do if it is rejected.
+
 Work top to bottom. Each step says **who** does it:
 - **You**: needs your Apple account, money, signature or a Mac.
 - **Claude**: code or files I prepare in this repo.
